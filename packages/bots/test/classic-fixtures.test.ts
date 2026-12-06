@@ -1,22 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createTable, reduce, type Action, type Card, type TableState } from '@calliope/engine';
-import { chooseDiscards, chooseVariant, decideAction } from '../src/index.js';
+import {
+  betInput, chooseInput, createTable, drawInput, reduce, type Action, type Card, type DecisionInput, type TableState,
+} from '@calliope/engine';
+import type { BotPersonality } from '@calliope/shared';
+import { classicId, decideBet, decideChoice, decideDraw, getBot } from '../src/index.js';
 import { decisionRng, eventOf, fingerprint, type DecisionStep, type FixtureFile, type FixtureGame } from './fixtures/format.js';
 
 const file = JSON.parse(readFileSync(new URL('./fixtures/classic.json', import.meta.url), 'utf8')) as FixtureFile;
 
-/** What the bot under test decides at a step, and how many random numbers it drew. */
-function decide(s: TableState, step: DecisionStep, personality: string): { out: Action | Card[] | string; n: number } {
+/** The input the engine builds for a step's decision. */
+function inputFor(s: TableState, step: DecisionStep): DecisionInput {
+  const input = step.d === 'bet' ? betInput(s, step.seat) : step.d === 'draw' ? drawInput(s, step.seat) : chooseInput(s, step.seat);
+  if (!input) throw new Error(`no ${step.d} input for seat ${step.seat}`);
+  return input;
+}
+
+/** What the ported classic bot decides at a step, from its seat's input alone, and how many random numbers it drew. */
+function decide(s: TableState, step: DecisionStep, personality: BotPersonality): { out: Action | Card[] | string; n: number } {
   const { rng, count } = decisionRng(step.seed);
-  let out: Action | Card[] | string;
-  if (step.d === 'bet') out = decideAction(s, step.seat, personality as never, rng);
-  else if (step.d === 'draw') out = chooseDiscards(s, step.seat);
-  else {
-    const mode = s.config.variantMode;
-    out = chooseVariant(mode.kind === 'dealers-choice' ? mode.allowed : [mode.variantId], rng);
-  }
-  return { out, n: count() };
+  const bot = getBot(classicId(personality));
+  const input = inputFor(s, step);
+  const got = input.kind === 'bet' ? decideBet(bot, input, rng) : input.kind === 'draw' ? decideDraw(bot, input, rng) : decideChoice(bot, input, rng);
+  expect(got.native).toBe(true);
+  return { out: got.value, n: count() };
 }
 
 /** Replays a game through the engine, calling `at` with the state before each decision and the state after. */
@@ -42,6 +49,25 @@ describe('classic bot fixtures', () => {
       });
     });
   }
+
+  it('hands no bot another player\'s down cards or thrown cards', () => {
+    let checked = 0;
+    for (const game of file.games) {
+      replay(game, (s, step) => {
+        const input = inputFor(s, step);
+        const h = input.table.hand!;
+        expect(h).not.toHaveProperty('deck');
+        expect(h).not.toHaveProperty('muck');
+        for (const p of h.players) {
+          if (!p || p.seat === step.seat) continue;
+          expect(p.holeDown.every((c) => c === null), `seat ${p.seat}'s down cards at seed ${step.seed}`).toBe(true);
+          expect(p.discarded, `seat ${p.seat}'s thrown cards at seed ${step.seed}`).toBeNull();
+        }
+        checked++;
+      });
+    }
+    expect(checked).toBeGreaterThan(4000);
+  });
 
   it('reaches the awkward spots', () => {
     let allIn = 0;

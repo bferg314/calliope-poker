@@ -1,9 +1,9 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  EngineError, eligibleSeats, fullDeck, listVariants, reduce, shuffle, summaryFor, viewFor,
+  EngineError, betInput, chooseInput, drawInput, eligibleSeats, fullDeck, listVariants, reduce, shuffle, summaryFor, viewFor,
   type HandSummary, type TableEvent, type TableState,
 } from '@calliope/engine';
-import { chooseDiscards, chooseVariant, decideAction, pickBotName } from '@calliope/bots';
+import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
 import {
   BOT_PERSONALITIES, roomSettingsSchema, sameStakes, type ActiveRoom, type BotPersonality, type ClientMessage,
   type HostCommand, type LevelSchedule, type MemberView, type NightReport, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
@@ -513,10 +513,7 @@ export class RoomManager {
       const seat = h.chooser;
       const st = t.seats[seat];
       if (st?.kind === 'bot') {
-        this.schedule(rt, 600 + randomInt(900), () => {
-          const allowed = r.settings.variantMode.kind === 'dealers-choice' ? r.settings.variantMode.allowed : [r.settings.variantMode.variantId];
-          this.safeDispatch(rt, { type: 'choose-variant', seat, variantId: chooseVariant(allowed, rng) });
-        });
+        this.schedule(rt, 600 + randomInt(900), () => this.botChoose(rt, seat));
       } else {
         rt.deadline = now + r.settings.actionSeconds * 1000;
         this.schedule(rt, rt.deadline - now, () => this.safeDispatch(rt, { type: 'timeout', seat }));
@@ -584,15 +581,29 @@ export class RoomManager {
     this.afterChange(rt);
   }
 
+  /** The bot playing a seat. Each decides from its seat's own input, never the full table. */
+  private botFor(rt: RoomRuntime, seat: number): Bot {
+    const st = rt.record.table.seats[seat];
+    const member = st ? rt.record.members[st.playerId] : undefined;
+    return getBot(classicId(member?.personality ?? 'tight'));
+  }
+
+  private botChoose(rt: RoomRuntime, seat: number): void {
+    const r = rt.record;
+    const allowed = r.settings.variantMode.kind === 'dealers-choice' ? r.settings.variantMode.allowed : [r.settings.variantMode.variantId];
+    const input = chooseInput(r.table, seat, allowed);
+    if (!input) return;
+    this.safeDispatch(rt, { type: 'choose-variant', seat, variantId: decideChoice(this.botFor(rt, seat), input, rng).value });
+  }
+
   private botAct(rt: RoomRuntime, seat: number): void {
     const r = rt.record;
     const h = r.table.hand;
     if (!h || h.stage !== 'betting' || h.round.actor !== seat) return;
-    const st = r.table.seats[seat];
-    const member = st ? r.members[st.playerId] : undefined;
-    const personality = member?.personality ?? 'tight';
     try {
-      const action = decideAction(r.table, seat, personality, rng);
+      const input = betInput(r.table, seat);
+      if (!input) throw new Error('Bot asked to act out of turn');
+      const action = decideBet(this.botFor(rt, seat), input, rng).value;
       this.dispatch(rt, { type: 'action', seat, action });
     } catch (e) {
       this.deps.log(`bot failed in ${r.code}`, e);
@@ -605,7 +616,9 @@ export class RoomManager {
     const h = r.table.hand;
     if (!h || h.stage !== 'discarding' || h.round.actor !== seat) return;
     try {
-      this.dispatch(rt, { type: 'discard', seat, cards: chooseDiscards(r.table, seat) });
+      const input = drawInput(r.table, seat);
+      if (!input) throw new Error('Bot asked to draw out of turn');
+      this.dispatch(rt, { type: 'discard', seat, cards: decideDraw(this.botFor(rt, seat), input, rng).value });
     } catch (e) {
       this.deps.log(`bot draw failed in ${r.code}`, e);
       this.safeDispatch(rt, { type: 'timeout', seat });

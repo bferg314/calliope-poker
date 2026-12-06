@@ -4,7 +4,8 @@
  * This was run once, against the bot code as it stood before the decision
  * contract, and its output is committed as the oracle the ported classic bot
  * must match. It imports the bots' old entry points, so it only runs against
- * that code: check out the commit that added it to run it again.
+ * that code: check out the commit that added it (08cce66) to run it again.
+ * It is left out of the typecheck for the same reason.
  *
  *   npx tsx packages/bots/scripts/capture-classic.ts
  */

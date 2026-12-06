@@ -159,4 +159,6 @@ Copy `packages/engine/test/stud.test.ts` as a starting point. `riggedDeck([...])
 
 ## Bots
 
-Bots use hand strength from the public cards plus their own, so they play any variant with `bestHand`-style evaluation without changes. If a variant uses an unusual evaluator, add a matching strength estimate in `packages/bots/src/strength.ts`.
+Bots decide from the input the engine builds for their seat (`betInput`, `drawInput`, `chooseInput` in `packages/engine/src/inputs.ts`), which holds only what that seat can see. The classic bot uses hand strength from the public cards plus its own, so it plays any variant with `bestHand`-style evaluation without changes. If a variant uses an unusual evaluator, add a matching strength estimate in `packages/bots/src/strength.ts`.
+
+The classic bot's decisions in the existing games are pinned by `packages/bots/test/fixtures/classic.json`. A new variant doesn't touch them. A change to an existing game's rules shows up there as engine drift; don't regenerate the fixtures to make it pass, since the code that recorded them is gone.
