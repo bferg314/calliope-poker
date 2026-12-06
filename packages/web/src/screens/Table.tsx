@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  getVariant, labelInSentence, legalActions, wildTest, type Action, type HandView, type TableState, type Wild,
+  betInputFromView, getVariant, labelInSentence, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
 import { SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
 import { Board, Pot } from '../components/Board.js';
@@ -282,7 +282,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const legal = useMemo(() => {
     if (mySeat === null || !hand || hand.stage !== 'betting' || hand.round.actor !== mySeat) return null;
     try {
-      return legalActions(table as unknown as TableState, mySeat);
+      return betInputFromView(table, mySeat)?.legal ?? null;
     } catch {
       return null;
     }
