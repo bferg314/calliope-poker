@@ -207,8 +207,46 @@ describe('five-card draw', () => {
     const view = viewFor(t.state, `p${other}`);
     expect(view.hand!.players[seat]!.holeDown).toEqual([null, null, null, null, null]);
     expect(view.hand!.players[seat]!.drew).toBe(2);
-    expect(view.hand!.players[seat]!.discarded).toHaveLength(2);
+    expect(view.hand!.players[seat]!.discarded).toBeNull();
   });
+});
+
+describe('thrown cards stay face down', () => {
+  /** Every card value anywhere in a view, so a leak through any field shows up. */
+  const cardsIn = (view: unknown): string => JSON.stringify(view);
+
+  function afterOneThrow(table: typeof drawTable | typeof pineappleTable, count: number) {
+    const t = tableWith(['Ann', 'Bob', 'Cid'], 1000, table);
+    t.apply({ type: 'start-hand', deck: riggedDeck(['3c']) });
+    passRound(t);
+    if (table === pineappleTable) passRound(t); // Pineapple throws after the flop betting
+    expect(t.state.hand!.stage).toBe('discarding');
+    const seat = t.state.hand!.round.actor!;
+    const thrown = t.state.hand!.players[seat]!.holeDown.slice(0, count);
+    t.apply({ type: 'discard', seat, cards: thrown });
+    expect(t.state.hand!.muck).toEqual(thrown);
+    const other = t.state.seats.findIndex((x, i) => x !== null && i !== seat);
+    return { t, seat, other, thrown };
+  }
+
+  for (const [name, table, count] of [['five-card draw', drawTable, 2], ['pineapple', pineappleTable, 1]] as const) {
+    it(`sends no other player's thrown cards and no muck in ${name}`, () => {
+      const { t, seat, other, thrown } = afterOneThrow(table, count);
+      for (const viewer of [`p${other}`, null]) {
+        const view = viewFor(t.state, viewer);
+        expect(view.hand!.players[seat]!.discarded).toBeNull();
+        expect('muck' in view.hand!).toBe(false);
+        for (const card of thrown) expect(cardsIn(view)).not.toContain(`"${card}"`);
+      }
+    });
+
+    it(`still shows the thrower their own thrown cards in ${name}`, () => {
+      const { t, seat, thrown } = afterOneThrow(table, count);
+      const view = viewFor(t.state, `p${seat}`);
+      expect(view.hand!.players[seat]!.discarded).toEqual(thrown);
+      expect('muck' in view.hand!).toBe(false);
+    });
+  }
 });
 
 describe('atomic pineapple', () => {
