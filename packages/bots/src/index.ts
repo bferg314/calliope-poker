@@ -10,6 +10,7 @@ export {
   classicId, decideBet, decideChoice, decideDraw, getBot, hasBot, listBots, registerBot, type Decided,
 } from './registry.js';
 export { badugiStrength, blindStrength, deuceSevenStrength, estimateStrength, chenStrength, known, lowStrength } from './strength.js';
+export { BIG_BLIND, runMatch, type BotStats, type MatchOptions, type MatchResult, type Standing } from './harness.js';
 export { chooseDiscards, drawKeep, drawKeepBadugi, drawKeepDeuceSeven, drawKeepThree } from './discard.js';
 
 /** Bots are named after typefaces, which suits the printed look. */
