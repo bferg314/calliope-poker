@@ -15,7 +15,7 @@ A session is a random token. The browser gets it as an httpOnly cookie `calliope
 | PATCH | `/api/me` | `{ name }` | `{ user }` |
 | POST | `/api/me/phrase` | `{ phrase? }` | `{ phrase }` (random when omitted) |
 | GET | `/api/me/rooms` | | rooms the player is still part of, for the "back to your game" banner |
-| GET | `/api/stats/me` | | lifetime stats and past nights |
+| GET | `/api/stats/me?mode=` | | `{ mode, totals, nights }`: lifetime stats and past nights for one kind of table, `friends` (the default), `solo` or `trainer`, which count apart |
 | GET | `/api/me/templates` | | `{ templates }`, the identity's saved table setups, by name |
 | POST | `/api/me/templates` | `{ name, settings }` | `{ id }`. 409 `template-exists` on a name in use, 409 `templates-full` past 20 |
 | PUT | `/api/me/templates/:id` | `{ name?, settings? }` | `{ ok }`. 404 when it is not the asker's |

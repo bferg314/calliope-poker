@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { hasVariant, getVariant, listVariants, summaryFor, wildLabel, type HandSummary } from '@calliope/engine';
 import { randomUUID } from 'node:crypto';
 import {
-  createRoomSchema, instancePolicySchema, isPractice, type PracticeMode, type RoomMode, MAX_TEMPLATES, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
+  createRoomSchema, instancePolicySchema, isPractice, roomModeSchema, type PracticeMode, type RoomMode, MAX_TEMPLATES, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
   type HandDetail, type HandListItem,
 } from '@calliope/shared';
 import { hashSecret, verifySecret, Limiter, type Auth, type PublicUser } from './auth.js';
@@ -172,10 +172,12 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     return { rooms: s.manager.activeRoomsFor(user.id) };
   });
 
+  /** One kind of table at a time: friends' tables (the default), solo or trainer. */
   app.get('/api/stats/me', async (request, reply) => {
     const user = requireUser(request, reply);
     if (!user) return;
-    return s.db.lifetimeStats(user.id);
+    const { mode } = z.object({ mode: roomModeSchema.default('friends') }).parse(request.query ?? {});
+    return { mode, ...(await s.db.lifetimeStats(user.id, mode)) };
   });
 
   // ---- table templates: one identity's saved setups, private to it ----

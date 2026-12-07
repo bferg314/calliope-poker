@@ -354,14 +354,19 @@ export class Db {
     return rows[0]?.report ?? null;
   }
 
-  async lifetimeStats(userId: string): Promise<{
+  /**
+   * One kind of table's totals and recent nights: friends' tables, solo or
+   * trainer, which count apart. Hands follow their room's mode through the
+   * same join, so nothing about a hand is stored twice.
+   */
+  async lifetimeStats(userId: string, mode: RoomMode = 'friends'): Promise<{
     nights: { code: string; name: string; endedAt: Date; net: number; finalStack: number; totalIn: number; handsPlayed: number }[];
     totals: { nights: number; net: number; handsPlayed: number; handsWon: number; showdownsSeen: number; showdownsWon: number; vpipHands: number; biggestPotWon: number };
   }> {
     const nights = await this.sql<{ code: string; name: string; endedAt: Date; net: number; finalStack: number; totalIn: number; handsPlayed: number }[]>`
       SELECT r.code, r.name, r.ended_at AS "endedAt", rp.net, rp.final_stack AS "finalStack", rp.total_in AS "totalIn", rp.hands_played AS "handsPlayed"
       FROM room_players rp JOIN rooms r ON r.code = rp.room_code
-      WHERE rp.user_id = ${userId} AND r.ended_at IS NOT NULL
+      WHERE rp.user_id = ${userId} AND r.ended_at IS NOT NULL AND r.mode = ${mode}
       ORDER BY r.ended_at DESC LIMIT 100`;
     const totals = await this.sql<{ nights: number; net: number; handsPlayed: number; handsWon: number; showdownsSeen: number; showdownsWon: number; vpipHands: number; biggestPotWon: number }[]>`
       SELECT count(*)::int AS nights, coalesce(sum(net),0)::int AS net, coalesce(sum(hands_played),0)::int AS "handsPlayed",
@@ -369,7 +374,7 @@ export class Db {
         coalesce(sum(showdowns_won),0)::int AS "showdownsWon", coalesce(sum(vpip_hands),0)::int AS "vpipHands",
         coalesce(max(biggest_pot_won),0)::int AS "biggestPotWon"
       FROM room_players rp JOIN rooms r ON r.code = rp.room_code
-      WHERE rp.user_id = ${userId} AND r.ended_at IS NOT NULL`;
+      WHERE rp.user_id = ${userId} AND r.ended_at IS NOT NULL AND r.mode = ${mode}`;
     return { nights, totals: totals[0]! };
   }
 
