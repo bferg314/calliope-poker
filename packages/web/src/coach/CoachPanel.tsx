@@ -8,6 +8,7 @@
  * advice so sharp's simulation never runs on the page's own thread.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { betInputFromView, type HandLogEntry } from '@calliope/engine';
 import type { Advice } from '@calliope/bots/coach';
 import type { RoomView } from '@calliope/shared';
@@ -28,8 +29,17 @@ function startsOpen(): boolean {
   return !window.matchMedia('(max-width: 899px)').matches;
 }
 
-export default function CoachPanel({ room }: { room: RoomView }): JSX.Element {
+/**
+ * `side` is the top of the rail beside the felt, from 1024px wide: the opened
+ * coach goes there, so it never covers a seat, the board or the pot. Narrower,
+ * it drops over the top of the felt under its line.
+ * `rail` says the table has the rail; until its slot is there the body waits,
+ * rather than flash over the felt. `onOpenChange` tells the table, which makes
+ * room for it in the rail.
+ */
+export default function CoachPanel({ room, rail = false, side = null, onOpenChange }: { room: RoomView; rail?: boolean; side?: HTMLElement | null; onOpenChange?: (open: boolean) => void }): JSX.Element {
   const [open, setOpen] = useState(startsOpen);
+  useEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
   const toggle = (): void => {
     setOpen((o) => {
       try { localStorage.setItem(STORE, o ? '0' : '1'); } catch { /* ignore */ }
@@ -98,6 +108,8 @@ export default function CoachPanel({ room }: { room: RoomView }): JSX.Element {
     lastLog.current = hand ? { number: hand.number, log: hand.log } : null;
   }, [hand, seat]);
 
+  const portal = (body: JSX.Element): JSX.Element | null => (rail ? (side ? createPortal(body, side) : null) : body);
+
   const live = key !== null;
   const summary = live
     ? advice
@@ -125,7 +137,7 @@ export default function CoachPanel({ room }: { room: RoomView }): JSX.Element {
           <Icon name={open ? 'chevron-up' : 'chevron-down'} />
         </button>
       </div>
-      {open && (
+      {open && portal(
         <div className="coach-body">
           {live && advice ? (
             <div className="coach-advice">
@@ -174,7 +186,7 @@ export default function CoachPanel({ room }: { room: RoomView }): JSX.Element {
           ) : (
             <p className="muted">Advice shows here when it is your turn, and after each hand, where you and sharp differed.</p>
           )}
-        </div>
+        </div>,
       )}
     </section>
   );

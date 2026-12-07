@@ -150,7 +150,19 @@ while (Date.now() < deadline && !(advised >= 2 && reviewed)) {
 }
 check('the coach advised at our turns', advised >= 2, `${advised} decisions`);
 check('the review after a hand shows', reviewed);
-check('the review says a refresh loses it', (await page.locator('.coach').innerText()).includes('refresh'));
+// The opened coach's body is in the rail on a wide screen, under its line on a phone.
+check('the review says a refresh loses it', reviewed && (await page.locator('.coach-body').innerText()).includes('refresh'));
+{
+  const r = await page.evaluate(() => {
+    const box = (el) => el.getBoundingClientRect();
+    const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    const body = document.querySelector('.coach-body');
+    if (!body) return { covered: ['no coach body'] };
+    const covered = [...document.querySelectorAll('.seat, .board, .pot, .own-seat, .action-bar')].filter((e) => hit(box(body), box(e))).map((e) => e.className);
+    return { covered };
+  });
+  check('on a desktop the opened coach covers no seat, the board or the pot', r.covered.length === 0, JSON.stringify(r.covered));
+}
 await page.screenshot({ path: path.join(OUT, 'practice-trainer-review.png') });
 await fold();
 check('the coach folds away to one line', (await page.locator('.coach-body').count()) === 0);

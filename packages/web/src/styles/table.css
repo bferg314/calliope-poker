@@ -1551,68 +1551,75 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
  * lines up with the game strip. The columns dissolve into one grid so the two
  * heads share a row and always match in height.
  */
+/*
+ * `railed` is set by the table: on a screen 1200px wide or more, and at a
+ * trainer table 1024px wide or more while the coach is open, since the coach
+ * takes the rail's top.
+ */
+.table-layout.railed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'head rail-head'
+    'main rail-body';
+  gap: 0;
+}
+.table-layout.railed.log-closed {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'head'
+    'main';
+}
+.railed .table-column,
+.railed .hand-rail {
+  display: contents;
+}
+/* The strip fills the head's row, however tall the log's head makes it. */
+.railed .table-head {
+  grid-area: head;
+  display: flex;
+}
+.railed .table-head .game-strip {
+  flex: 1 1 auto;
+  align-items: center;
+}
+.railed .table-main {
+  grid-area: main;
+}
+/* The strip sets the heads' height, so folding the log never moves the table. */
+.railed .table-head .log-open,
+.railed .rail-head .btn {
+  min-height: 0;
+  padding-block: var(--s-0);
+}
+.railed .rail-head {
+  grid-area: rail-head;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: 0 var(--s-2) 0 var(--s-4);
+  border-left: 1px solid var(--ink-3);
+  border-bottom: 1px solid var(--ink-3);
+  background: var(--paper-2);
+}
+.railed .rail-body {
+  grid-area: rail-body;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  border-left: 1px solid var(--ink-3);
+  padding: var(--s-4);
+  font-size: var(--t-small);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* Only a screen this wide has the log itself, so only here can it be brought back. */
 @media (min-width: 1200px) {
-  .table-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas:
-      'head rail-head'
-      'main rail-body';
-    gap: 0;
-  }
-  .table-layout.log-closed {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'head'
-      'main';
-  }
-  .table-column,
-  .hand-rail {
-    display: contents;
-  }
-  /* The strip fills the head's row, however tall the log's head makes it. */
-  .table-head {
-    grid-area: head;
-    display: flex;
-  }
-  .table-head .game-strip {
-    flex: 1 1 auto;
-    align-items: center;
-  }
-  .table-main {
-    grid-area: main;
-  }
-  .table-head .log-open {
+  .railed .table-head .log-open {
     display: inline-flex;
-  }
-  /* The strip sets the heads' height, so folding the log never moves the table. */
-  .table-head .log-open,
-  .rail-head .btn {
-    min-height: 0;
-    padding-block: var(--s-0);
-  }
-  .rail-head {
-    grid-area: rail-head;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s-2);
-    padding: 0 var(--s-2) 0 var(--s-4);
-    border-left: 1px solid var(--ink-3);
-    border-bottom: 1px solid var(--ink-3);
-    background: var(--paper-2);
-  }
-  .rail-body {
-    grid-area: rail-body;
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-3);
-    border-left: 1px solid var(--ink-3);
-    padding: var(--s-4);
-    font-size: var(--t-small);
-    overflow-y: auto;
-    min-height: 0;
   }
 }
 
@@ -1946,9 +1953,10 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
 
 /* ---------- the trainer's coach ---------- */
 /*
- * One line under the game strip, always the same height, so the table never
- * moves for it. Opened, its body drops over the top of the felt and folds
- * away again; your own cards and the action bar are never under it.
+ * One line under the game strip, always the same height. Opened, its body
+ * heads the rail beside the felt from 1024px, and drops over the top of the
+ * felt on anything narrower; your own cards and the action bar are never
+ * under it.
  */
 .coach {
   position: relative;
@@ -2048,18 +2056,27 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
   margin-top: var(--s-1);
 }
 
-/* Over the felt on a wide screen, a slip at the table's right rather than a band across it. */
+/* Wide but under 1024px, too narrow to give the coach a rail: a slip at the felt's right. */
 [data-layout='wide'] .coach-body {
   left: auto;
   width: min(440px, 100%);
   border-left: 1px solid var(--ink);
 }
 
-/* Next to the log, the strip and the coach's line share the head; the coach takes its own row. */
-@media (min-width: 1200px) {
-  .table-head {
-    flex-wrap: wrap;
-  }
+/* From 1024px the opened coach heads the rail beside the felt, never over it. */
+.coach-side .coach-body {
+  position: static;
+  width: auto;
+  border-left: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 0 0 var(--s-3);
+  background: none;
+}
+
+/* Next to the rail, the strip and the coach's line share the head; the coach takes its own row. */
+.railed .table-head {
+  flex-wrap: wrap;
 }
 
 @media (max-width: 430px) {

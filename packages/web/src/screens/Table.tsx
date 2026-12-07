@@ -54,6 +54,25 @@ function currentLayout(): TableLayout {
   return 'phone';
 }
 
+/** Wide enough for the hand log's rail beside the table (the rail's own CSS uses the same width). */
+const RAIL_QUERY = '(min-width: 1200px)';
+/**
+ * Wide enough for the coach to take a rail of its own: the felt keeps at least
+ * 724px, the least at which the board clears a 6-handed table's side seats.
+ */
+const COACH_RAIL_QUERY = '(min-width: 1024px)';
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = (): void => setMatches(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [query]);
+  return matches;
+}
+
 function useTableLayout(): TableLayout {
   const [layout, setLayout] = useState(currentLayout);
   useEffect(() => {
@@ -245,6 +264,10 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const confirm = useConfirm();
   const layout = useTableLayout();
   const wide = layout === 'wide';
+  const railed = useMedia(RAIL_QUERY);
+  const coachRailFits = useMedia(COACH_RAIL_QUERY);
+  const [coachSide, setCoachSide] = useState<HTMLDivElement | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
   const [tableAreaRef, area] = useSize();
   const [betSlot, setBetSlot] = useState<HTMLDivElement | null>(null);
   const [noteSlot, setNoteSlot] = useState<HTMLDivElement | null>(null);
@@ -483,6 +506,11 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const isHost = !!me?.isHost;
   /** A solo or trainer table: one person and the bots, with nothing to share. */
   const practice = isPractice(room.mode);
+  // At a trainer table 1024px wide or more, the opened coach takes the top of the rail beside the felt, never covering it.
+  // The log itself shows only where the screen is wide enough for it.
+  const coachInRail = room.mode === 'trainer' && coachRailFits && wide && coachOpen;
+  const showLog = railed && logOpen;
+  const railOpen = showLog || coachInRail;
   const n = table.seats.length;
   const viewer = mySeat ?? 0;
   const denoms = room.settings.chips.denominations;
@@ -766,7 +794,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
         </div>
       </header>
 
-      <div className={`table-layout ${logOpen ? '' : 'log-closed'}`}>
+      <div className={`table-layout ${railed || coachInRail ? 'railed' : ''} ${railOpen ? '' : 'log-closed'}`}>
         <div className="table-column">
           {/* The strip heads the table's own column, so the game's name sits over the table's middle. */}
           <div className="table-head">
@@ -779,7 +807,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
             {room.mode === 'trainer' && (
               // The placeholder holds the coach's line, so the table does not move when it arrives.
               <Suspense fallback={<div className="coach"><div className="coach-line" /></div>}>
-                <CoachPanel room={room} />
+                <CoachPanel room={room} rail={coachRailFits && wide} side={coachInRail ? coachSide : null} onOpenChange={setCoachOpen} />
               </Suspense>
             )}
           </div>
@@ -889,15 +917,19 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
           </div>
         </div>
 
-        {logOpen && (
+        {railOpen && (
           <aside className="hand-rail">
             <div className="rail-head">
-              <span className="label">this hand</span>
-              <button type="button" className="btn btn-quiet btn-small" onClick={() => toggleLog(false)} aria-label="Hide the hand log" title="Hide the hand log">
-                <Icon name="chevron-right" />
-              </button>
+              <span className="label">{showLog ? 'this hand' : 'coach'}</span>
+              {showLog && (
+                <button type="button" className="btn btn-quiet btn-small" onClick={() => toggleLog(false)} aria-label="Hide the hand log" title="Hide the hand log">
+                  <Icon name="chevron-right" />
+                </button>
+              )}
             </div>
             <div className="rail-body">
+              {coachInRail && <div className="coach-side" ref={setCoachSide} />}
+              {showLog && (<>
               {hand ? (
                 <div>
                   <div className="italic">{variant?.name}</div>
@@ -921,6 +953,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                   ))}
                 </>
               )}
+              </>)}
             </div>
           </aside>
         )}
