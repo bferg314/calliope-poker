@@ -97,13 +97,16 @@ Only members (who have called `join`) can connect. The server sends a full `snap
 { type: 'ping' }
 ```
 
-Host commands: `start`, `pause`, `deal`, `set-settings { settings }`, `add-bot { seat, personality? }`, `remove-player { playerId }`, `extend { minutes }`, `end-night`, `cancel-room`, `transfer-host { playerId }`, `rename-room { name }`. `deal` starts one hand when the room is not dealing automatically.
+Host commands: `start`, `pause`, `deal`, `set-settings { settings }`, `add-bot { seat, personality?, bot? }`, `remove-player { playerId }`, `extend { minutes }`, `end-night`, `cancel-room`, `transfer-host { playerId }`, `rename-room { name }`. `deal` starts one hand when the room is not dealing automatically.
+
+`add-bot`'s `bot` is `classic` (the default, plays every game) or `sharp` (the stronger bot). Sharp is refused with `bot-unfit` unless `sharpFitsTable()` in `@calliope/shared` allows the table: hold'em locked, nothing wild, no-limit or fixed limit. When a settings change makes a table unfit, every sharp bot there becomes a classic bot of the same personality and the server sends each client a `notice` saying so. Members that are bots carry `bot` in `MemberView`.
 
 ### Server → client
 
 ```
 { type: 'snapshot', room: RoomView }
 { type: 'error', code, message }
+{ type: 'notice', code, message }               // not an error: something the table should know
 { type: 'pong', now }
 ```
 

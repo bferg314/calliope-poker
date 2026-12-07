@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { BOT_PERSONALITIES, type RoomView } from '@calliope/shared';
+import { BOT_PERSONALITIES, sharpFitsTable, type RoomView } from '@calliope/shared';
 import { FillBots } from '../components/FillBots.js';
 import { GameStrip } from '../components/GameStrip.js';
 import { Invite } from '../components/Invite.js';
@@ -24,6 +24,8 @@ export function Lobby({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const seated = room.table.seats.filter(Boolean).length;
   const openSeats = room.table.seats.length - seated;
   const withChips = room.table.seats.filter((s) => s && s.stack > 0).length;
+  // From the saved settings, which are what the server checks.
+  const sharpFits = sharpFitsTable(room.settings);
 
   return (
     <div className="page">
@@ -102,6 +104,16 @@ export function Lobby({ room, socket }: { room: RoomView; socket: RoomSocket }):
                                   {personalityLabel(p)}
                                 </button>
                               ))}
+                              {sharpFits && (
+                                <>
+                                  <div className="menu-head label">sharp, stronger at hold'em</div>
+                                  {BOT_PERSONALITIES.map((p) => (
+                                    <button key={p} className="btn" onClick={() => { socket.send({ type: 'host', command: { kind: 'add-bot', seat: i, personality: p, bot: 'sharp' } }); setBotMenu(null); }}>
+                                      sharp, {personalityLabel(p)}
+                                    </button>
+                                  ))}
+                                </>
+                              )}
                             </div>
                           )}
                         </>
@@ -118,7 +130,7 @@ export function Lobby({ room, socket }: { room: RoomView; socket: RoomSocket }):
                     </div>
                     <div className="row" style={{ gap: 6 }}>
                       <span className={`status-dot ${member?.connected ? 'on' : ''}`} />
-                      <span className="micro">{s.kind === 'bot' ? 'bot' : member?.connected ? 'here' : 'away'}</span>
+                      <span className="micro">{s.kind === 'bot' ? (member?.bot === 'sharp' ? 'sharp bot' : 'bot') : member?.connected ? 'here' : 'away'}</span>
                     </div>
                     <div className="num">{fmt(s.stack)} chips</div>
                     {isHost && s.playerId !== room.hostId && (

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   betInput, createTable, mulberry32, reduce, seededDeck, type BetInput, type TableConfig, type TableState,
 } from '@calliope/engine';
-import { BOT_PERSONALITIES } from '@calliope/shared';
+import { BOT_PERSONALITIES, sharpFitsTable, type BotFitSettings } from '@calliope/shared';
 import { decideBet, getBot, runMatch, sharpDecide, sharpPlays, SHARP_IDS } from '../src/index.js';
 import { bucket } from '../src/sharp/equity.js';
 import { cardId } from '../src/sharp/eval7.js';
@@ -57,6 +57,20 @@ describe('sharp', () => {
       expect(got.native).toBe(false);
       expect(got.by).toBe(`classic:${p}`);
     }
+  });
+
+  it('agrees with the table rule the server seats it by', () => {
+    const cases: BotFitSettings[] = [];
+    for (const variantId of ['holdem', 'omaha', 'pineapple', 'stud7']) {
+      for (const betting of ['no-limit', 'pot-limit', 'fixed-limit', 'variant-default'] as const) {
+        for (const wild of [{ kind: 'none' as const }, { kind: 'deuces' as const }]) cases.push({ variantMode: { kind: 'locked', variantId }, betting, wild });
+      }
+    }
+    for (const c of cases) {
+      const s = table(3, { variantMode: c.variantMode, betting: c.betting, wild: c.wild });
+      expect(sharpPlays(betInput(s, s.hand!.round.actor!)!), JSON.stringify(c)).toBe(sharpFitsTable(c));
+    }
+    expect(cases.filter(sharpFitsTable)).toHaveLength(3);
   });
 
   it('raises aces and folds seven-deuce first in at a full table', () => {

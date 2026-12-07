@@ -5,7 +5,7 @@ import {
 } from '@calliope/engine';
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
 import {
-  BOT_PERSONALITIES, roomSettingsSchema, sameStakes, type ActiveRoom, type BotPersonality, type ClientMessage,
+  BOT_PERSONALITIES, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
   type HostCommand, type LevelSchedule, type MemberView, type NightReport, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
 } from '@calliope/shared';
 import {
@@ -228,13 +228,14 @@ export class RoomManager {
     this.afterChange(rt);
   }
 
-  /** Seat a new bot; with no personality given, one is drawn at random. */
-  private addBot(rt: RoomRuntime, seat: number, personality?: BotPersonality): void {
+  /** Seat a new bot; with no personality given, one is drawn at random. Sharp only sits where it plays every hand. */
+  private addBot(rt: RoomRuntime, seat: number, personality?: BotPersonality, bot: BotKind = 'classic'): void {
     const r = rt.record;
+    if (bot === 'sharp' && !sharpFitsTable(r.settings)) throw new RoomError('bot-unfit', SHARP_UNFIT_MESSAGE);
     const taken = Object.values(r.members).map((m) => m.name);
     const id = `bot:${randomUUID().slice(0, 8)}`;
     const style = personality ?? BOT_PERSONALITIES[randomInt(BOT_PERSONALITIES.length)]!;
-    r.members[id] = { id, name: pickBotName(taken, rng), kind: 'bot', personality: style, joinedAt: Date.now() };
+    r.members[id] = { id, name: pickBotName(taken, rng), kind: 'bot', personality: style, ...(bot === 'sharp' ? { bot } : {}), joinedAt: Date.now() };
     try {
       this.sit(rt, id, seat);
     } catch (e) {
@@ -370,11 +371,12 @@ export class RoomManager {
           };
         }
         this.applyLevel(rt, Date.now());
+        this.unseatUnfitSharp(rt);
         this.afterChange(rt);
         return;
       }
       case 'add-bot':
-        this.addBot(rt, cmd.seat, cmd.personality);
+        this.addBot(rt, cmd.seat, cmd.personality, cmd.bot);
         return;
       case 'fill-bots': {
         const open = r.table.seats.map((s, i) => (s ? -1 : i)).filter((i) => i !== -1);
@@ -585,7 +587,25 @@ export class RoomManager {
   private botFor(rt: RoomRuntime, seat: number): Bot {
     const st = rt.record.table.seats[seat];
     const member = st ? rt.record.members[st.playerId] : undefined;
-    return getBot(classicId(member?.personality ?? 'tight'));
+    const style = member?.personality ?? 'tight';
+    return getBot(member?.bot === 'sharp' ? `sharp:${style}` : classicId(style));
+  }
+
+  /**
+   * After a settings change, turn every sharp bot into a classic bot of the
+   * same style if the table no longer suits sharp, and tell the table. A hand
+   * already being dealt is finished by the classic bot.
+   */
+  private unseatUnfitSharp(rt: RoomRuntime): void {
+    const r = rt.record;
+    if (sharpFitsTable(r.settings)) return;
+    const changed = Object.values(r.members).filter((m) => m.bot === 'sharp');
+    if (changed.length === 0) return;
+    for (const m of changed) delete m.bot;
+    const names = changed.map((m) => m.name);
+    const who = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    const message = `${who} ${names.length === 1 ? 'plays as a classic bot' : 'play as classic bots'} now. ${SHARP_UNFIT_MESSAGE}`;
+    for (const c of rt.clients) c.send({ type: 'notice', code: 'sharp-to-classic', message });
   }
 
   private botChoose(rt: RoomRuntime, seat: number): void {
@@ -796,7 +816,10 @@ export class RoomManager {
     const connected = new Set([...rt.clients].map((c) => c.userId));
     const members: MemberView[] = Object.values(r.members).map((m) => {
       const seat = seatOf(r, m.id);
-      return { id: m.id, name: m.name, kind: m.kind, connected: m.kind === 'bot' || connected.has(m.id), seat: seat === -1 ? null : seat, isHost: m.id === r.hostId };
+      return {
+        id: m.id, name: m.name, kind: m.kind, connected: m.kind === 'bot' || connected.has(m.id), seat: seat === -1 ? null : seat, isHost: m.id === r.hostId,
+        ...(m.kind === 'bot' ? { bot: m.bot ?? 'classic' } : {}),
+      };
     });
     const me = viewerId && r.members[viewerId] ? (() => {
       const seat = seatOf(r, viewerId);

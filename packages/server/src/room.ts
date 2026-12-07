@@ -12,6 +12,8 @@ export interface Member {
   name: string;
   kind: 'human' | 'bot';
   personality?: BotPersonality;
+  /** Set for a sharp bot; absent for a classic one, and on rooms saved before sharp. */
+  bot?: 'sharp';
   joinedAt: number;
 }
 
