@@ -3,13 +3,13 @@ import { z } from 'zod';
 import { hasVariant, getVariant, listVariants, summaryFor, wildLabel, type HandSummary } from '@calliope/engine';
 import { randomUUID } from 'node:crypto';
 import {
-  createRoomSchema, instancePolicySchema, MAX_TEMPLATES, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
+  createRoomSchema, instancePolicySchema, isPractice, type PracticeMode, MAX_TEMPLATES, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
   type HandDetail, type HandListItem,
 } from '@calliope/shared';
 import { hashSecret, verifySecret, Limiter, type Auth, type PublicUser } from './auth.js';
 import type { Db } from './db.js';
 import { RoomError, type RoomManager } from './manager.js';
-import { REFUSAL_STATUS, type TablePolicy } from './policy.js';
+import { REFUSAL_STATUS, type Refusal, type TablePolicy } from './policy.js';
 import { randomRoomCode } from './room.js';
 
 export interface Services {
@@ -26,6 +26,9 @@ declare module 'fastify' {
     user: PublicUser | null;
   }
 }
+
+/** A second click on a practice button this soon after the first lands on the same table. */
+const PRACTICE_DOUBLE_CLICK_MS = 10_000;
 
 function fail(reply: FastifyReply, status: number, code: string, message: string): FastifyReply {
   return reply.status(status).send({ error: { code, message } });
@@ -214,10 +217,46 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
 
   // ---- rooms ----
 
+  /** Practice tables being started, by person and mode, so a double click joins the first. */
+  const startingPractice = new Map<string, Promise<{ code: string } | { refused: Refusal }>>();
+
+  /**
+   * One click into a practice table: admitted against its own quota, made,
+   * seated and dealing before this returns. A second click while the first is
+   * still on its way, or just after, gets the same table.
+   */
+  const startPractice = async (user: PublicUser, mode: PracticeMode, ip: string): Promise<{ code: string } | { refused: Refusal }> => {
+    const key = `${user.id}:${mode}`;
+    const inFlight = startingPractice.get(key);
+    if (inFlight) return inFlight;
+    const recent = s.manager.recentPractice(user.id, mode, Date.now(), PRACTICE_DOUBLE_CLICK_MS);
+    if (recent) return { code: recent.code };
+    const run = (async () => {
+      let code = randomRoomCode();
+      while (s.manager.rooms.has(code) || (await s.db.roomCodeExists(code))) code = randomRoomCode();
+      // No await between admit and startPractice's first step: the quota cannot be raced.
+      const admitted = s.policy.admitPractice(user, ip, s.manager.rooms.values());
+      if (typeof admitted === 'string') return { refused: admitted };
+      const record = await s.manager.startPractice(user, { mode, code, quota: admitted.quota });
+      return { code: record.code };
+    })();
+    startingPractice.set(key, run);
+    try {
+      return await run;
+    } finally {
+      startingPractice.delete(key);
+    }
+  };
+
   app.post('/api/rooms', async (request, reply) => {
     const user = requireUser(request, reply);
     if (!user) return;
     const body = createRoomSchema.parse(request.body ?? {});
+    if (isPractice(body.mode)) {
+      const result = await startPractice(user, body.mode, request.ip);
+      if ('refused' in result) return fail(reply, REFUSAL_STATUS[result.refused], result.refused, s.policy.refusalMessage(result.refused));
+      return { code: result.code, joinUrl: `${app.publicUrl}/r/${result.code}` };
+    }
     const passwordHash = body.password ? hashSecret(body.password) : null;
     // Codes are never reused, or a new night would be filed on top of an old one.
     let code = randomRoomCode();

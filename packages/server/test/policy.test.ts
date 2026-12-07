@@ -87,7 +87,7 @@ describe('who may open a table', () => {
       expect(typeof rt).toBe('object');
       expect((rt as RoomRuntime).record.quota).toBeNull();
     }
-    expect(h.policy.info(h.manager.rooms.values())).toEqual({ restricted: false, limits: null });
+    expect(h.policy.info(h.manager.rooms.values())).toEqual({ restricted: false, limits: null, maxPracticeTablesPerPerson: 2 });
   });
 
   it('caps the public tables live at once, and says how many are in use', async () => {

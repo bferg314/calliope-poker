@@ -241,6 +241,18 @@ export function Server(): JSX.Element {
               <Limit label="abandoned, ends after" value={draft.abandonedHours} fallback={24} unit="hours" onChange={(n) => set('abandonedHours', n)} />
             </div>
           </Section>
+          <Section
+            title="Practice tables"
+            summary={`${draft.maxPracticeTablesPerPerson} each`}
+          >
+            <p className="micro" style={{ margin: 0 }}>
+              Anyone with a name may start a solo or trainer table against the bots, whoever may open tables for
+              friends, and these count apart from them. They close once left empty, like public tables.
+            </p>
+            <div className="settings-grid">
+              <Num label="practice tables per person" value={draft.maxPracticeTablesPerPerson} min={1} disabled={false} onChange={(n) => set('maxPracticeTablesPerPerson', Math.max(1, Math.min(20, n)))} />
+            </div>
+          </Section>
           <div className="row">
             <button className="btn btn-red" disabled={!dirty || busy} onClick={() => void save()}>Save</button>
             {dirty && <button className="btn btn-quiet" onClick={() => setDraft(policy)}>undo changes</button>}
@@ -281,7 +293,7 @@ export function Server(): JSX.Element {
                   <tr key={t.code}>
                     <td>
                       <Link to={`/r/${t.code}`}>{t.name}</Link>
-                      <div className="micro smallcaps">{t.code}{t.public ? ' · public' : ''}</div>
+                      <div className="micro smallcaps">{t.code}{t.mode !== 'friends' ? ` · ${t.mode}` : t.public ? ' · public' : ''}</div>
                     </td>
                     <td>{t.hostName}</td>
                     <td>{PHASE_LABEL[t.phase] ?? t.phase}</td>

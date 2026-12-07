@@ -6,3 +6,4 @@ export * from './policy.js';
 export * from './templates.js';
 export * from './bots.js';
 export * from './mode.js';
+export * from './practice.js';

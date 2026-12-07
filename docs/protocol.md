@@ -21,7 +21,7 @@ A session is a random token. The browser gets it as an httpOnly cookie `calliope
 | PUT | `/api/me/templates/:id` | `{ name?, settings? }` | `{ ok }`. 404 when it is not the asker's |
 | DELETE | `/api/me/templates/:id` | | `{ ok }` |
 | GET | `/api/variants` | | the registered poker variants |
-| POST | `/api/rooms` | `{ name?, password?, settings? }` | `{ code, joinUrl }` |
+| POST | `/api/rooms` | `{ name?, password?, settings?, mode? }` | `{ code, joinUrl }`. A practice `mode` starts the table at once, see below |
 
 `joinUrl`, here and in `RoomView`, is relative (`/r/CODE`) unless the operator set `PUBLIC_URL`. A self-hosted server cannot know whether people reach it by LAN address, hostname or proxy, so it declines to guess and the client resolves the link against the address it is already on.
 | GET | `/api/rooms/:code` | | public info for the join screen |
@@ -68,6 +68,32 @@ carries `{ expiresAt }` so the client can warn. At that point a lobby is cancell
 `closing`, plays out its hand and ends normally. Idle lobbies and tables with
 nobody connected are closed the same way. `abandonedHours` applies to every
 table, exempt or not: one nobody has had open for that long is closed too.
+
+### Practice tables
+
+`POST /api/rooms` with `mode: 'solo'` or `mode: 'trainer'` starts a practice
+table in one step (`RoomManager.startPractice`): six-handed no-limit hold'em,
+nothing wild, no clock and no money (`practiceSettings` in
+`packages/shared/src/practice.ts`), the caller in seat 0 and five sharp bots
+(`PRACTICE_BOT_STYLES`), and the first hand on its way before the call returns.
+Every other field is ignored. The trainer gives 60 seconds a decision, solo 30.
+
+- Anyone with an identity may start one. `HOST_KEY` and `openTo` do not apply.
+- They have a quota of their own, `maxPracticeTablesPerPerson` in the policy
+  (default 2, on an open server too), counted per identity and per address over
+  live practice tables, apart from the friends' table limits; the owner and
+  admins are exempt. A refusal is 429 `too-many-practice` (or `too-fast`, past
+  20 in an hour from one address). Practice tables do not count as public
+  tables in use and have no `maxTableMinutes`; the idle rules close them once
+  left empty.
+- A second request for the same mode while the first is still running, or up to
+  ten seconds after it, returns the same table rather than opening another.
+- If any step fails, the half-made table is removed from Redis and memory and
+  its Postgres row stamped `cancelled_at`, so it holds no quota and does not
+  come back on a restart.
+- At the table, hands are dealt only while the owner is seated with chips and
+  not sitting out, the host role cannot be handed over (`practice`), and
+  `fill-bots` seats sharp while the settings suit it.
 
 Nothing else is restricted. Anyone may still create an identity, join a room by
 code or link, take a seat and play. `GET /api/instance` returns `restricted`
