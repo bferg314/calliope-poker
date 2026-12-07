@@ -5,7 +5,7 @@ import {
 } from '@calliope/engine';
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
 import {
-  BOT_PERSONALITIES, isPractice, PRACTICE_BOT_STYLES, PRACTICE_NAMES, practiceSettings, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
+  BOT_PERSONALITIES, isPractice, PRACTICE_BOT_STYLES, PRACTICE_NAMES, practiceSettings, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, TRAINER_UNFIT_MESSAGE, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
   type HostCommand, type LevelSchedule, type MemberView, type NightReport, type PracticeMode, type RoomMode, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
 } from '@calliope/shared';
 import type { BotRunner } from './bot-pool.js';
@@ -438,6 +438,8 @@ export class RoomManager {
         return;
       case 'set-settings': {
         const next = roomSettingsSchema.parse({ ...r.settings, ...cmd.settings });
+        // The coach supports what sharp plays and nothing else.
+        if (r.mode === 'trainer' && !sharpFitsTable(next)) throw new RoomError('trainer-settings', TRAINER_UNFIT_MESSAGE);
         for (const id of next.variantMode.kind === 'locked' ? [next.variantMode.variantId] : next.variantMode.allowed) {
           if (!listVariants().some((v) => v.id === id)) throw new RoomError('bad-variant', `Unknown game ${id}`);
         }

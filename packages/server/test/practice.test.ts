@@ -183,3 +183,43 @@ describe('a practice table at play', () => {
     expect(bots.every((b) => b.bot === 'sharp')).toBe(true);
   });
 });
+
+describe('trainer settings', () => {
+  const settle = async (mode: 'solo' | 'trainer') => {
+    h = await harness();
+    const { code } = (await start('ann', mode)).json() as { code: string };
+    const rt = h.manager.get(code)!;
+    const change = (settings: object) => h!.manager.handle(rt, 'ann', { type: 'host', command: { kind: 'set-settings', settings } } as never, { userId: 'ann', send: () => undefined });
+    return { rt, change };
+  };
+
+  it('refuses any change the coach does not support', async () => {
+    const { rt, change } = await settle('trainer');
+    for (const settings of [
+      { variantMode: { kind: 'locked', variantId: 'omaha' } },
+      { variantMode: { kind: 'dealers-choice', allowed: ['holdem'] } },
+      { wild: { kind: 'deuces' } },
+      { betting: 'pot-limit' },
+    ]) {
+      expect(() => change(settings)).toThrow(/trainer plays hold'em/);
+    }
+    expect(rt.record.settings.variantMode).toEqual({ kind: 'locked', variantId: 'holdem' });
+    expect(rt.record.settings.betting).toBe('no-limit');
+    expect(Object.values(rt.record.members).filter((m) => m.bot === 'sharp')).toHaveLength(5);
+  });
+
+  it('allows what it does support', async () => {
+    const { rt, change } = await settle('trainer');
+    change({ betting: 'fixed-limit' });
+    change({ blinds: { small: 10, big: 20 }, actionSeconds: 90 });
+    expect(rt.record.settings).toMatchObject({ betting: 'fixed-limit', actionSeconds: 90 });
+  });
+
+  it('leaves a solo table free to play anything', async () => {
+    const { rt, change } = await settle('solo');
+    change({ variantMode: { kind: 'locked', variantId: 'omaha' } });
+    expect(rt.record.settings.variantMode).toEqual({ kind: 'locked', variantId: 'omaha' });
+    // Sharp hands over to the classic bots, as at any table.
+    expect(Object.values(rt.record.members).filter((m) => m.bot === 'sharp')).toHaveLength(0);
+  });
+});

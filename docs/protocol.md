@@ -100,6 +100,11 @@ Every other field is ignored. The trainer gives 60 seconds a decision, solo 30.
   and host written when the room was made: the live room while it is held, and
   `rooms.mode` and `rooms.host_id` in Postgres after, so it holds for archived
   nights too. Friends' tables are unchanged: anyone with the code may read them.
+- A trainer table keeps to what the coach supports, the same as sharp
+  (`sharpFitsTable`): hold'em locked, nothing wild, no-limit or fixed limit. A
+  `set-settings` that leaves that is refused with `trainer-settings`. A solo
+  table may be changed to anything; its sharp bots then play as classic bots,
+  as at any table.
 - At the table, hands are dealt only while the owner is seated with chips and
   not sitting out, the host role cannot be handed over (`practice`), and
   `fill-bots` seats sharp while the settings suit it.
