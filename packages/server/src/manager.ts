@@ -1,13 +1,14 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import {
   EngineError, betInput, chooseInput, drawInput, eligibleSeats, fullDeck, listVariants, reduce, shuffle, summaryFor, viewFor,
-  type HandSummary, type TableEvent, type TableState,
+  type Action, type BetInput, type HandSummary, type TableEvent, type TableState,
 } from '@calliope/engine';
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
 import {
   BOT_PERSONALITIES, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
   type HostCommand, type LevelSchedule, type MemberView, type NightReport, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
 } from '@calliope/shared';
+import type { BotRunner } from './bot-pool.js';
 import {
   absorbDowntime, buildReport, currentStakes, elapsedPlayingMs, emptyLedger, endsAtOf, levelViewOf, migrateClock,
   newRoom, nightIsUp, randomRoomCode, remainingMs, seatOf, stakeConfigFrom, stakesAtLevel,
@@ -56,6 +57,21 @@ export interface RoomRuntime {
   humansAwaySince: number | null;
   /** The report on its way to Postgres. The room may not be evicted before it lands. */
   reportWrite: Promise<void> | null;
+  /** Counts every change to the table. Runtime only: it never goes to Redis. */
+  version: number;
+  /** The one bot decision this room is waiting on from the worker pool, or null. */
+  botPending: PendingBot | null;
+}
+
+/** A bot decision asked of the worker pool. The reply counts only while all of this still holds. */
+interface PendingBot {
+  /** Runtime only, unique to this request. */
+  token: number;
+  /** The room's `version` when it was asked: any change to the table since voids it. */
+  version: number;
+  kind: 'bet';
+  seat: number;
+  playerId: string;
 }
 
 export interface ManagerDeps {
@@ -69,14 +85,22 @@ export interface ManagerDeps {
   onNightEnded(record: RoomRecord, report: NightReport): Promise<void>;
   /** When the server will close this table, or null if it never will. */
   expiresAt?(record: RoomRecord): number | null;
+  /** Where costly bot decisions run. Absent: every bot decides inline, on this thread. */
+  bots?: BotRunner | null;
   publicUrl: string;
   log: (msg: string, extra?: unknown) => void;
 }
 
 const rng = (): number => randomInt(1_000_000) / 1_000_000;
 
+/** Bots whose decisions cost enough to run in the worker pool. Classic bots stay inline. */
+function offThread(bot: Bot): boolean {
+  return bot.id.startsWith('sharp:');
+}
+
 export class RoomManager {
   readonly rooms = new Map<string, RoomRuntime>();
+  private botTokens = 0;
   constructor(private readonly deps: ManagerDeps) {}
 
   // ---------- lifecycle ----------
@@ -105,7 +129,7 @@ export class RoomManager {
 
   private runtime(record: RoomRecord): RoomRuntime {
     // Counted as away from the start, so a table nobody ever opens is not kept forever.
-    return { record, clients: new Set(), timer: null, deadline: null, timeouts: {}, cancelled: false, humansAwaySince: Date.now(), reportWrite: null };
+    return { record, clients: new Set(), timer: null, deadline: null, timeouts: {}, cancelled: false, humansAwaySince: Date.now(), reportWrite: null, version: 0, botPending: null };
   }
 
   /**
@@ -448,6 +472,9 @@ export class RoomManager {
       throw e;
     }
     r.table = result.state;
+    // Whatever a bot was asked about the table before this, the answer no longer counts.
+    rt.version++;
+    rt.botPending = null;
     for (const effect of result.effects) {
       if (effect.type === 'hand-settled') {
         r.hands.push(effect.summary);
@@ -623,11 +650,65 @@ export class RoomManager {
     try {
       const input = betInput(r.table, seat);
       if (!input) throw new Error('Bot asked to act out of turn');
-      const action = decideBet(this.botFor(rt, seat), input, rng).value;
+      const bot = this.botFor(rt, seat);
+      if (this.deps.bots && offThread(bot) && (!bot.plays || bot.plays(input))) {
+        this.askPool(rt, seat, bot.id, input);
+        return;
+      }
+      const action = decideBet(bot, input, rng).value;
       this.dispatch(rt, { type: 'action', seat, action });
     } catch (e) {
       this.deps.log(`bot failed in ${r.code}`, e);
       this.safeDispatch(rt, { type: 'timeout', seat });
+    }
+  }
+
+  /**
+   * Send a betting decision to the worker pool. The room waits on one request
+   * at most; a timer that fires again for the same decision does not ask twice.
+   */
+  private askPool(rt: RoomRuntime, seat: number, botId: string, input: BetInput): void {
+    const r = rt.record;
+    const playerId = r.table.seats[seat]!.playerId;
+    const p = rt.botPending;
+    if (p && p.version === rt.version && p.seat === seat && p.playerId === playerId) return;
+    const pending: PendingBot = { token: ++this.botTokens, version: rt.version, kind: 'bet', seat, playerId };
+    rt.botPending = pending;
+    this.deps.bots!.run(botId, input, randomInt(0x1_0000_0000)).then(
+      (got) => this.applyPooled(rt, pending, () => got.action),
+      (e) => {
+        this.deps.log(`bot worker failed in ${r.code}; deciding inline with the classic bot`, e);
+        this.applyPooled(rt, pending, () => {
+          // The same personality's classic bot, from the table as it stands, which has not changed.
+          const style = r.members[playerId]?.personality ?? 'tight';
+          return decideBet(getBot(classicId(style)), betInput(r.table, seat)!, rng).value;
+        });
+      },
+    );
+  }
+
+  /** Whether a pooled decision's answer still counts: the room is live, and nothing at the table has moved. */
+  private stillWaiting(rt: RoomRuntime, p: PendingBot): boolean {
+    const r = rt.record;
+    if (rt.cancelled || this.rooms.get(r.code) !== rt || r.phase === 'ended') return false;
+    if (rt.botPending?.token !== p.token || rt.version !== p.version) return false;
+    const h = r.table.hand;
+    return !!h && h.stage === 'betting' && h.round.actor === p.seat && r.table.seats[p.seat]?.playerId === p.playerId;
+  }
+
+  /**
+   * Apply a pooled decision, or the inline fallback, through the reducer like
+   * any action, if it still counts. If it cannot be decided or is refused,
+   * the seat times out, as an inline bot's failure always has.
+   */
+  private applyPooled(rt: RoomRuntime, p: PendingBot, decide: () => Action): void {
+    if (!this.stillWaiting(rt, p)) return;
+    rt.botPending = null;
+    try {
+      this.dispatch(rt, { type: 'action', seat: p.seat, action: decide() });
+    } catch (e) {
+      this.deps.log(`bot failed in ${rt.record.code}`, e);
+      this.safeDispatch(rt, { type: 'timeout', seat: p.seat });
     }
   }
 

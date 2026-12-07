@@ -35,6 +35,14 @@ Hosts can seat sharp from the lobby only at a table it suits
 no longer suits it, each sharp bot becomes the classic bot of its personality
 and the table is told.
 
+On the server, sharp's decisions run in a `worker_threads` pool
+(`packages/server/src/bot-pool.ts`), sized by `BOT_WORKERS`: unset gives two
+workers on four cores or more and one below that, 1 to 8 sets it, 0 runs them
+inline. A request waits at most 1.5 s and runs at most 1 s; a worker that
+overruns or dies is replaced, and the decision falls back to the classic bot
+inline. Each room waits on one request at most, and an answer is applied only
+if nothing at the table has changed since it was asked.
+
 ## The gate
 
 `npm run gate --workspace @calliope/bots` plays each sharp preset against each

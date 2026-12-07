@@ -233,7 +233,7 @@ The walkthroughs open tables, so against a host-only server pass the same
 ```
 ```
 
-The server reads `DATABASE_URL`, `REDIS_URL`, `PORT`, `SECRET`, `HOST_KEY` and `PUBLIC_URL` from the environment; `.env.example` documents each one. In production it also serves `packages/web/dist`.
+The server reads `DATABASE_URL`, `REDIS_URL`, `PORT`, `SECRET`, `HOST_KEY`, `PUBLIC_URL` and `BOT_WORKERS` from the environment; `.env.example` documents each one. `BOT_WORKERS` is the number of worker threads for the sharp bot (1 to 8; unset gives two on four cores or more, one below that; 0 runs it on the main thread). In production it also serves `packages/web/dist`.
 
 ## How it is put together
 
