@@ -119,8 +119,8 @@ export default function CoachPanel({ room }: { room: RoomView }): JSX.Element {
           className="btn btn-quiet btn-small coach-toggle"
           onClick={toggle}
           aria-expanded={open}
-          aria-label={open ? 'Fold the coach away' : 'Open the coach'}
-          title={open ? 'Fold the coach away' : 'Open the coach'}
+          aria-label={open ? 'Hide the coach' : 'Show the coach'}
+          title={open ? 'Hide the coach' : 'Show the coach'}
         >
           <Icon name={open ? 'chevron-up' : 'chevron-down'} />
         </button>

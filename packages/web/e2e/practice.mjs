@@ -42,6 +42,13 @@ async function newPlayer(viewport = { width: 1280, height: 860 }) {
 
 const codeOf = (page) => page.url().split('/r/')[1];
 
+/** End the practice table this page is at, so repeated runs do not fill the practice quota. */
+async function endNight(page) {
+  await page.locator('.menu-wrap > button').click();
+  await page.locator('.menu').getByRole('button', { name: 'End the night' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'End the night' }).click();
+}
+
 // ---- 1. play solo ----
 const { page } = await newPlayer();
 check('the landing page offers Play solo and Trainer', (await page.getByRole('button', { name: 'Trainer', exact: true }).count()) === 1);
@@ -68,6 +75,7 @@ await page.screenshot({ path: path.join(OUT, 'practice-solo.png') });
   await p2.waitForSelector('.table-screen');
   const rooms = await p2.evaluate(async () => (await (await fetch('/api/me/rooms')).json()).rooms);
   check('a double click opens one table', rooms.length === 1, `${rooms.length} open`);
+  await endNight(p2);
   await context.close();
 }
 
@@ -87,6 +95,9 @@ await page.screenshot({ path: path.join(OUT, 'practice-solo.png') });
 }
 
 // ---- 4. trainer ----
+await page.goto(`${BASE}/r/${solo}`);
+await page.waitForSelector('.table-screen');
+await endNight(page);
 await page.goto(BASE + '/');
 await page.getByRole('button', { name: 'Trainer', exact: true }).click();
 await page.waitForSelector('.table-screen');
@@ -96,7 +107,8 @@ check('the top bar says trainer', (await page.locator('.room-code').innerText())
 
 // ---- 5. the coach ----
 const coach = page.locator('.coach');
-await coach.waitFor({ timeout: 10_000 });
+// The panel's own line, not the placeholder that holds its place while its chunk loads.
+await page.locator('.coach-line .label').waitFor({ timeout: 10_000 });
 check('the trainer table has a coach', (await coach.count()) === 1);
 const open = async () => { if ((await coach.getAttribute('data-open')) !== 'true') await page.locator('.coach-toggle').click(); };
 const fold = async () => { if ((await coach.getAttribute('data-open')) === 'true') await page.locator('.coach-toggle').click(); };
@@ -120,8 +132,9 @@ while (Date.now() < deadline && !(advised >= 2 && reviewed)) {
         await page.screenshot({ path: path.join(OUT, 'practice-trainer-open.png') });
       }
       // Fold when sharp would not, so the review has a difference to list.
-      if (!differed && /sharp would (call|raise|bet)/i.test(text) && (await page.getByRole('button', { name: /^fold/i }).count())) {
-        await page.getByRole('button', { name: /^fold/i }).first().click();
+      const foldButton = page.locator('.action-bar').getByRole('button', { name: 'Fold', exact: true });
+      if (!differed && /sharp would (call|raise|bet)/i.test(text) && (await foldButton.count())) {
+        await foldButton.click();
         differed = true;
       } else {
         await turn.click();
@@ -143,9 +156,10 @@ await fold();
 check('the coach folds away to one line', (await page.locator('.coach-body').count()) === 0);
 await page.screenshot({ path: path.join(OUT, 'practice-trainer-folded.png') });
 await page.reload();
-await coach.waitFor();
+await page.locator('.coach-line .label').waitFor();
 check('and stays folded on this device', (await coach.getAttribute('data-open')) !== 'true');
 await open();
+await endNight(page);
 
 await browser.close();
 log(failures ? `${failures} failure(s)` : 'all good');
