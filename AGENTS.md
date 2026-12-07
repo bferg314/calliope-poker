@@ -197,9 +197,10 @@ minutes a run.
 
 ## Environment gotchas (Windows)
 
-- `.env*` files are blocked for agents, both reading and writing. Assume the
-  maintainer keeps `.env.example` up to date and refer to it in docs. To check
-  one value on the running stack: `docker compose exec app printenv PUBLIC_URL`.
+- Agents may read and edit `.env.example`: variable names and safe placeholder
+  defaults only, never a real secret. Real `.env` files stay off limits, never
+  read or written. To check one value on the running stack:
+  `docker compose exec app printenv <NAME>`.
 - Kill a stale server by port (`netstat -ano | grep :3000`, then
   `taskkill //PID <pid> //F`). Never `taskkill /IM node.exe`, which takes the
   editor down with it.
