@@ -108,7 +108,9 @@ function reasonFor(input: BetInput, r: Read, a: Action, e: number, needs: number
   const kind = actionKind(a);
   const n = r.opponents.length;
   const yours = percentile(r.hole[0], r.hole[1]);
-  const top = `the top ${pct(yours)}`;
+  // Where the hand sits among all starting hands, said from whichever end it is nearer.
+  const top = yours > 0.5 ? `the bottom ${pct(Math.max(0.01, 1 - yours))}` : `the top ${pct(yours)}`;
+  const onlyIn = yours > 0.5 ? `in ${top}` : `only in ${top}`;
   const behind = Math.max(1, r.behind);
 
   if (r.street === 0) {
@@ -116,7 +118,7 @@ function reasonFor(input: BetInput, r: Read, a: Action, e: number, needs: number
     if (noLimit && r.effectiveBB <= PUSH_FOLD_BB && r.raisesThisStreet === 0) {
       const push = Math.min(1, 5.8 / Math.max(1, r.effectiveBB)) / Math.pow(behind, 0.75) * p.range;
       const stack = `With ${Math.round(r.effectiveBB)} big blinds it is all in or out: sharp moves in with the top ${pct(Math.min(1, push))} of hands from here`;
-      return kind === 'raise' ? `${stack}, and yours is in ${top}.` : `${stack}, and yours is only in ${top}.`;
+      return kind === 'raise' ? `${stack}, and yours is in ${top}.` : `${stack}, and yours is ${onlyIn}.`;
     }
     if (r.raisesThisStreet === 0) {
       let open = at(OPEN, behind) * p.range;
@@ -125,7 +127,7 @@ function reasonFor(input: BetInput, r: Read, a: Action, e: number, needs: number
       if (kind === 'raise') return `${opens}, and yours is in ${top}.`;
       if (kind === 'check') return `${opens}. Yours is in ${top}, so it takes the free look at the flop.`;
       if (kind === 'call') return `${opens}. Yours is in ${top}, close enough to come in for the price of the blind.`;
-      return `${opens}, and yours is only in ${top}.`;
+      return `${opens}, and yours is ${onlyIn}.`;
     }
     const reraise = (r.raisesThisStreet === 1 ? 0.06 : r.raisesThisStreet === 2 ? 0.03 : 0.02) * p.threeBet;
     if (kind === 'raise') {

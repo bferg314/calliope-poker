@@ -77,12 +77,14 @@ describe('the coach', () => {
       kinds.add(a.kind);
       expect(a.reason.length).toBeGreaterThan(10);
       if (a.kind === 'call') expect(a.reason).toMatch(/covers|price of the blind/);
-      if (a.kind === 'fold') expect(a.reason).toMatch(/short of|only in the top/);
+      if (a.kind === 'fold') expect(a.reason).toMatch(/short of|only in the top|in the bottom/);
       if (a.price === null) expect(input.legal.canCheck).toBe(true);
       else expect(a.price.needs).toBeCloseTo(input.legal.callAmount / (input.legal.potTotal + input.legal.callAmount));
       // Every opponent still in is named with a range, preflop raisers' callers aside.
       expect(a.ranges.length).toBeGreaterThan(0);
       for (const r of a.ranges) expect(r.text).toMatch(/top \d+%|any two cards/);
+      // A hand from the lower half is placed from the bottom, never "the top 99%".
+      expect(a.reason).not.toMatch(/[Yy]ours is (only )?in the top (5[1-9]|[6-9]\d|100)%/);
     });
     expect([...kinds].sort()).toEqual(['call', 'check', 'fold', 'raise']);
   });
