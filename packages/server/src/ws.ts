@@ -3,7 +3,7 @@ import type { WebSocket } from 'ws';
 import { z } from 'zod';
 import { clientMessageSchema, roomCodeSchema, type ServerMessage } from '@calliope/shared';
 import { RoomError, type Client } from './manager.js';
-import type { Services } from './http.js';
+import { mayRead, type Services } from './http.js';
 
 export function registerWs(app: FastifyInstance, s: Services): void {
   app.get('/ws/rooms/:code', { websocket: true }, async (socket: WebSocket, request) => {
@@ -13,7 +13,9 @@ export function registerWs(app: FastifyInstance, s: Services): void {
     const row = await s.auth.userFrom(request);
     if (!row) { send({ type: 'error', code: 'unauthenticated', message: 'Sign in first' }); socket.close(4001, 'unauthenticated'); return; }
     const parsed = roomCodeSchema.safeParse((request.params as { code: string }).code);
-    const rt = parsed.success ? s.manager.get(parsed.data) : undefined;
+    const found = parsed.success ? s.manager.get(parsed.data) : undefined;
+    // Someone else's practice table answers as if there were no table at all.
+    const rt = found && mayRead(found.record, row) ? found : undefined;
     if (!rt) { send({ type: 'error', code: 'no-room', message: 'No table with that code' }); socket.close(4004, 'no-room'); return; }
     if (!rt.record.members[row.id]) { send({ type: 'error', code: 'not-a-member', message: 'Join the room first' }); socket.close(4003, 'not-a-member'); return; }
 

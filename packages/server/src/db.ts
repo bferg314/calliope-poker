@@ -343,6 +343,12 @@ export class Db {
     return rows.map((r) => r.summary);
   }
 
+  /** Who a room belongs to and what kind it is, as written when it was made; null for a code never used. */
+  async roomAccess(code: string): Promise<{ mode: RoomMode; hostId: string } | null> {
+    const rows = await this.sql<{ mode: RoomMode; host_id: string }[]>`SELECT mode, host_id FROM rooms WHERE code = ${code}`;
+    return rows[0] ? { mode: rows[0].mode, hostId: rows[0].host_id } : null;
+  }
+
   async roomReport(code: string): Promise<NightReport | null> {
     const rows = await this.sql<{ report: NightReport | null }[]>`SELECT report FROM rooms WHERE code = ${code}`;
     return rows[0]?.report ?? null;

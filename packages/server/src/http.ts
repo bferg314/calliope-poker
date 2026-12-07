@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { hasVariant, getVariant, listVariants, summaryFor, wildLabel, type HandSummary } from '@calliope/engine';
 import { randomUUID } from 'node:crypto';
 import {
-  createRoomSchema, instancePolicySchema, isPractice, type PracticeMode, MAX_TEMPLATES, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
+  createRoomSchema, instancePolicySchema, isPractice, type PracticeMode, type RoomMode, MAX_TEMPLATES, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
   type HandDetail, type HandListItem,
 } from '@calliope/shared';
 import { hashSecret, verifySecret, Limiter, type Auth, type PublicUser } from './auth.js';
@@ -25,6 +25,15 @@ declare module 'fastify' {
   interface FastifyRequest {
     user: PublicUser | null;
   }
+}
+
+/**
+ * Whether `user` may see a room at all: every friends' table, as before, and a
+ * practice table only by whoever started it. The host of a practice table
+ * never changes, so the host is its owner, live or archived.
+ */
+export function mayRead(room: { mode: RoomMode; hostId: string }, user: { id: string } | null): boolean {
+  return !isPractice(room.mode) || (user !== null && user.id === room.hostId);
 }
 
 /** A second click on a practice button this soon after the first lands on the same table. */
@@ -277,7 +286,8 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
   app.get('/api/rooms/:code', async (request, reply) => {
     const code = roomCodeSchema.parse((request.params as { code: string }).code);
     const rt = s.manager.get(code);
-    if (!rt) return fail(reply, 404, 'no-room', 'No table with that code');
+    // A practice table is nobody else's business, not even that it exists.
+    if (!rt || !mayRead(rt.record, request.user)) return fail(reply, 404, 'no-room', 'No table with that code');
     return s.manager.publicInfo(rt, request.user?.id ?? null);
   });
 
@@ -287,7 +297,7 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     const code = roomCodeSchema.parse((request.params as { code: string }).code);
     const body = z.object({ password: z.string().max(64).optional() }).parse(request.body ?? {});
     const rt = s.manager.get(code);
-    if (!rt) return fail(reply, 404, 'no-room', 'No table with that code');
+    if (!rt || !mayRead(rt.record, user)) return fail(reply, 404, 'no-room', 'No table with that code');
     const r = rt.record;
     if (!r.members[user.id]) {
       if (r.phase === 'ended') return fail(reply, 410, 'ended', 'That night is over');
@@ -361,17 +371,34 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
   });
 
   /**
-   * A night's hands, from the live table while it is held and from the database
-   * after. Anyone with the code may read them, as anyone with it may read the
-   * report, so each hand goes out as the asker may see it: folded hands stay
-   * face down, except the asker's own.
+   * Whether the asker may read this table's records: anyone with the code for
+   * a friends' table, only the owner for a practice one. Decided from the
+   * live room while it is held and from Postgres after, by the mode and host
+   * written when the room was made.
    */
-  const handsOf = async (code: string): Promise<HandSummary[]> => s.manager.get(code)?.record.hands ?? (await s.db.roomHands(code));
+  const mayReadCode = async (code: string, user: PublicUser | null): Promise<boolean> => {
+    const live = s.manager.get(code)?.record;
+    const room = live ?? (await s.db.roomAccess(code));
+    // A code never used has nothing to read, which each route reports as it always has.
+    return !room || mayRead(room, user);
+  };
+
+  /**
+   * A night's hands, from the live table while it is held and from the database
+   * after. Anyone with the code may read a friends' table's, as anyone with it
+   * may read the report, so each hand goes out as the asker may see it: folded
+   * hands stay face down, except the asker's own. A practice table's are its
+   * owner's alone; anyone else is told what an unused code tells them.
+   */
+  const handsOf = async (code: string, user: PublicUser | null): Promise<HandSummary[]> => {
+    if (!(await mayReadCode(code, user))) return [];
+    return s.manager.get(code)?.record.hands ?? (await s.db.roomHands(code));
+  };
   const variantName = (id: string): string => (hasVariant(id) ? getVariant(id).name : id);
 
   app.get('/api/rooms/:code/hands', async (request): Promise<HandListItem[]> => {
     const code = roomCodeSchema.parse((request.params as { code: string }).code);
-    return (await handsOf(code)).map((h) => ({
+    return (await handsOf(code, request.user)).map((h) => ({
       number: h.number,
       variantId: h.variantId,
       variantName: variantName(h.variantId),
@@ -386,13 +413,14 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     const params = request.params as { code: string; number: string };
     const code = roomCodeSchema.parse(params.code);
     const number = z.coerce.number().int().positive().parse(params.number);
-    const hand = (await handsOf(code)).find((h) => h.number === number);
+    const hand = (await handsOf(code, request.user)).find((h) => h.number === number);
     if (!hand) return fail(reply, 404, 'no-hand', 'No such hand at that table');
     return { hand: summaryFor(hand, request.user?.id ?? null), variantName: variantName(hand.variantId) };
   });
 
   app.get('/api/rooms/:code/report', async (request, reply) => {
     const code = roomCodeSchema.parse((request.params as { code: string }).code);
+    if (!(await mayReadCode(code, request.user))) return fail(reply, 404, 'no-report', 'No report for that table yet');
     const rt = s.manager.get(code);
     const live = rt?.record.report ?? null;
     const report = live ?? (await s.db.roomReport(code));

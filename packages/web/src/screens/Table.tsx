@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   betInputFromView, getVariant, labelInSentence, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
-import { SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
+import { isPractice, SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
 import { Board, Pot } from '../components/Board.js';
 import { Card } from '../components/Card.js';
 import { readingOrder } from '../handOrder.js';
@@ -478,6 +478,8 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     })) socket.send({ type: 'rebuy' });
   };
   const isHost = !!me?.isHost;
+  /** A solo or trainer table: one person and the bots, with nothing to share. */
+  const practice = isPractice(room.mode);
   const n = table.seats.length;
   const viewer = mySeat ?? 0;
   const denoms = room.settings.chips.denominations;
@@ -576,14 +578,19 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     <div className="table-screen" data-layout={layout} ref={screenRef}>
       <header className="table-top">
         <Link to="/" className="brand">Calliope</Link>
-        <button
-          className="room-code smallcaps room-code-button hit"
-          onClick={() => void copyLink()}
-          title="Copy the join link"
-          aria-label={`Room ${room.code}. Copy the join link.`}
-        >
-          {room.code}
-        </button>
+        {practice ? (
+          // A practice table is nobody else's to join, so its code is not a link to hand out.
+          <span className="room-code smallcaps">{room.mode === 'trainer' ? 'trainer' : 'solo'}</span>
+        ) : (
+          <button
+            className="room-code smallcaps room-code-button hit"
+            onClick={() => void copyLink()}
+            title="Copy the join link"
+            aria-label={`Room ${room.code}. Copy the join link.`}
+          >
+            {room.code}
+          </button>
+        )}
         {clockLeft !== null && (
           <span
             className={`clock ${room.phase === 'final-hand' ? 'final' : ''}`}
@@ -745,7 +752,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
               <div onClick={(e) => e.stopPropagation()}>
                 <ThemePicker compact />
               </div>
-              <button className="btn" onClick={() => void showInvite()}>Invite someone</button>
+              {!practice && <button className="btn" onClick={() => void showInvite()}>Invite someone</button>}
               <Link to="/me" className="btn">My profile</Link>
             </div>
           )}

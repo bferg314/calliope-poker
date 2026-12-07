@@ -91,6 +91,15 @@ Every other field is ignored. The trainer gives 60 seconds a decision, solo 30.
 - If any step fails, the half-made table is removed from Redis and memory and
   its Postgres row stamped `cancelled_at`, so it holds no quota and does not
   come back on a restart.
+- A practice table is its owner's alone. `GET /api/rooms/:code`,
+  `POST /api/rooms/:code/join`, `GET /api/rooms/:code/hands`,
+  `GET /api/rooms/:code/hands/:number` and `GET /api/rooms/:code/report` answer
+  anyone else (signed in or not) exactly as they answer a code that was never
+  used: 404 `no-room`, an empty hand list, 404 `no-hand`, 404 `no-report`. The
+  websocket closes on them with `no-room` and **4004**. The check uses the mode
+  and host written when the room was made: the live room while it is held, and
+  `rooms.mode` and `rooms.host_id` in Postgres after, so it holds for archived
+  nights too. Friends' tables are unchanged: anyone with the code may read them.
 - At the table, hands are dealt only while the owner is seated with chips and
   not sitting out, the host role cannot be handed over (`practice`), and
   `fill-bots` seats sharp while the settings suit it.

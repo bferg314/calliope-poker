@@ -26,7 +26,10 @@ async function app(viewer: string | null) {
       userFrom: async () => (viewer ? { id: viewer } : null),
       publicUser: (row: { id: string }) => ({ id: row.id, name: row.id, recovered: false, createdAt: 0, serverRole: null }),
     },
-    db: { roomHands: async (code: string) => (code === 'ABC234' ? [hand(1), hand(2)] : []) },
+    db: {
+      roomHands: async (code: string) => (code === 'ABC234' ? [hand(1), hand(2)] : []),
+      roomAccess: async (code: string) => (code === 'ABC234' ? { mode: 'friends', hostId: 'ann' } : null),
+    },
     manager: { get: () => undefined, rooms: new Map() },
     policy: {},
     sweep: async () => undefined,

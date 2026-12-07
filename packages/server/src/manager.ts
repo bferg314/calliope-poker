@@ -219,6 +219,8 @@ export class RoomManager {
   join(rt: RoomRuntime, user: { id: string; name: string }): void {
     if (rt.cancelled) throw new RoomError('cancelled', 'That table was cancelled.');
     const r = rt.record;
+    // A practice table takes nobody but its owner, whatever route they came by.
+    if (isPractice(r.mode) && user.id !== r.hostId) throw new RoomError('no-room', 'No table with that code');
     if (!r.members[user.id]) {
       r.members[user.id] = { id: user.id, name: user.name, kind: 'human', joinedAt: Date.now() };
       this.afterChange(rt);
