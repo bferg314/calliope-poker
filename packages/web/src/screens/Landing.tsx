@@ -101,8 +101,8 @@ export function Landing(): JSX.Element {
   const practiceBlock = (
     <div className="practice stack">
       <div className="row practice-buttons">
-        <button className="btn btn-ink" disabled={busy} onClick={() => void practice('solo')}>Play solo</button>
-        <button className="btn btn-ink" disabled={busy} onClick={() => void practice('trainer')}>Trainer</button>
+        <button className="btn" disabled={busy} onClick={() => void practice('solo')}>Play solo</button>
+        <button className="btn" disabled={busy} onClick={() => void practice('trainer')}>Trainer</button>
       </div>
       <p className="micro" style={{ margin: 0, textAlign: 'center' }}>
         Hold'em against five bots, just you. The trainer adds a coach for every decision.
