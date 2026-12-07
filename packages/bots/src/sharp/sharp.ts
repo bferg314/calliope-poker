@@ -51,19 +51,19 @@ export const SHARP_BUDGET_MS = { p99: 25, max: 100 };
 export const SHARP_TRIALS = [0, 1000, 700, 500, 400, 400, 400, 400, 400, 400];
 
 /** The share of hands to open with, by players left to act behind (1 is the small blind against the big). */
-const OPEN = [1, 0.75, 0.45, 0.3, 0.22, 0.17, 0.14, 0.12, 0.11, 0.1];
+export const OPEN = [1, 0.75, 0.45, 0.3, 0.22, 0.17, 0.14, 0.12, 0.11, 0.1];
 
 /** Equity to bet for value when checked to, and to raise a bet, by opponents in the hand. */
-const VALUE_BET = [0, 0.6, 0.5, 0.45, 0.42, 0.4, 0.4, 0.4, 0.4, 0.4];
-const VALUE_RAISE = [0, 0.72, 0.6, 0.55, 0.5, 0.48, 0.48, 0.48, 0.48, 0.48];
+export const VALUE_BET = [0, 0.6, 0.5, 0.45, 0.42, 0.4, 0.4, 0.4, 0.4, 0.4];
+export const VALUE_RAISE = [0, 0.72, 0.6, 0.55, 0.5, 0.48, 0.48, 0.48, 0.48, 0.48];
 
 /** Stacks at or below this many big blinds play push or fold before the flop. */
 export const PUSH_FOLD_BB = 13;
 
-const at = (table: readonly number[], i: number): number => table[Math.max(0, Math.min(table.length - 1, i))]!;
+export const at = (table: readonly number[], i: number): number => table[Math.max(0, Math.min(table.length - 1, i))]!;
 
 /** A fast seeded generator of uniform numbers in [0, 1), so one draw from the caller seeds a whole simulation. */
-function floatRng(seed: number): Random {
+export function floatRng(seed: number): Random {
   let t = seed >>> 0;
   return () => {
     t = (t + 0x6d2b79f5) >>> 0;
@@ -75,7 +75,7 @@ function floatRng(seed: number): Random {
 }
 
 /** Preflop: what an opponent's actions say about their two cards. */
-function preflopRange(o: OpponentRead): Range {
+export function preflopRange(o: OpponentRead): Range {
   const top = o.preflopRaises.at(-1);
   if (top !== undefined) {
     // A short stack's shove is wider than a deep raise.
@@ -89,7 +89,7 @@ function preflopRange(o: OpponentRead): Range {
 }
 
 /** After the flop: the preflop range, weighed again by what the opponent has done since. */
-function rangeFor(o: OpponentRead, street: number): Range {
+export function rangeFor(o: OpponentRead, street: number): Range {
   const r = preflopRange(o);
   if (street === 0) return r;
   // A bet on this street says the most; a raise more still.

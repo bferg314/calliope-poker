@@ -12,6 +12,7 @@ export {
 export { badugiStrength, blindStrength, deuceSevenStrength, estimateStrength, chenStrength, known, lowStrength } from './strength.js';
 export { BIG_BLIND, runMatch, type BotStats, type MatchOptions, type MatchResult, type Standing } from './harness.js';
 export { SHARP_BUDGET_MS, SHARP_IDS, SHARP_PERSONALITIES, sharpBot, sharpDecide, sharpPlays, type SharpParams } from './sharp/sharp.js';
+export { actionKind, actionLabel, coach, COACH_STYLE, describeRange, type ActionKind, type Advice, type CoachRange } from './sharp/coach.js';
 export { chooseDiscards, drawKeep, drawKeepBadugi, drawKeepDeuceSeven, drawKeepThree } from './discard.js';
 
 /** Bots are named after typefaces, which suits the printed look. */

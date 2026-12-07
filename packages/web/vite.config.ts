@@ -12,4 +12,6 @@ export default defineConfig({
     },
   },
   build: { outDir: 'dist', sourcemap: false },
+  // The trainer's coach runs in a module worker, in a chunk of its own.
+  worker: { format: 'es' },
 });

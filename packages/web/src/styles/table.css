@@ -1943,3 +1943,127 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
 [data-layout='short'] .table-top {
   min-height: 40px;
 }
+
+/* ---------- the trainer's coach ---------- */
+/*
+ * One line under the game strip, always the same height, so the table never
+ * moves for it. Opened, its body drops over the top of the felt and folds
+ * away again; your own cards and the action bar are never under it.
+ */
+.coach {
+  position: relative;
+  flex: 1 0 100%;
+  font-size: var(--t-small);
+}
+
+.coach-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 32px;
+  padding: 0 var(--s-1) 0 var(--s-3);
+  border-bottom: 1px solid var(--ink-3);
+  background: var(--paper-2);
+  white-space: nowrap;
+}
+
+.coach-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+
+.coach-summary strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.coach .coach-toggle {
+  min-height: 0;
+  padding-block: var(--s-0);
+}
+
+.coach-body {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 26;
+  max-height: 45dvh;
+  overflow-y: auto;
+  padding: var(--s-3);
+  background: var(--paper);
+  border-bottom: 1px solid var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.coach-body p {
+  margin: 0;
+}
+
+.coach-advice,
+.coach-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.coach-call {
+  font-family: var(--font-display);
+  font-size: var(--t-body);
+  font-style: italic;
+}
+
+.coach-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--s-3);
+  row-gap: var(--s-1);
+  margin: 0;
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--ink-3);
+}
+
+.coach-facts dt {
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+}
+
+.coach-facts dd {
+  margin: 0;
+}
+
+.coach-facts ul,
+.coach-review ol {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-4);
+}
+
+.coach-review li + li {
+  margin-top: var(--s-1);
+}
+
+/* Over the felt on a wide screen, a slip at the table's right rather than a band across it. */
+[data-layout='wide'] .coach-body {
+  left: auto;
+  width: min(440px, 100%);
+  border-left: 1px solid var(--ink);
+}
+
+/* Next to the log, the strip and the coach's line share the head; the coach takes its own row. */
+@media (min-width: 1200px) {
+  .table-head {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 430px) {
+  .coach-figures {
+    display: none;
+  }
+}

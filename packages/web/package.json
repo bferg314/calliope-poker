@@ -26,6 +26,7 @@
     "e2e:practice": "node e2e/practice.mjs"
   },
   "dependencies": {
+    "@calliope/bots": "*",
     "@calliope/engine": "*",
     "@calliope/shared": "*",
     "@fontsource-variable/fraunces": "^5.1.0",

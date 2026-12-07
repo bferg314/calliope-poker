@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   betInputFromView, getVariant, labelInSentence, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
@@ -29,6 +29,9 @@ import { Icon } from '../components/Icon.js';
 import type { Ahead } from '../preActions.js';
 import { WildSelect } from '../components/WildSelect.js';
 import { useChipFlights, useDealFromDeck } from '../tableMotion.js';
+
+/** The trainer's coach, in a chunk of its own that only a trainer table loads. */
+const CoachPanel = lazy(() => import('../coach/CoachPanel.js'));
 
 /**
  * How the table is laid out, decided once here and handed to CSS as
@@ -772,6 +775,12 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
               <button type="button" className="btn btn-quiet btn-small log-open" onClick={() => toggleLog(true)} aria-label="Show the hand log" title="Show the hand log">
                 <Icon name="chevron-left" /> log
               </button>
+            )}
+            {room.mode === 'trainer' && (
+              // The placeholder holds the coach's line, so the table does not move when it arrives.
+              <Suspense fallback={<div className="coach"><div className="coach-line" /></div>}>
+                <CoachPanel room={room} />
+              </Suspense>
             )}
           </div>
           <div className={`table-main ${layout === 'short' ? 'side-by-side' : ''}`}>
