@@ -80,8 +80,8 @@ Every other field is ignored. The trainer gives 60 seconds a decision, solo 30.
 
 - Anyone with an identity may start one. `HOST_KEY` and `openTo` do not apply.
 - They have a quota of their own, `maxPracticeTablesPerPerson` in the policy
-  (default 2, on an open server too), counted per identity and per address over
-  live practice tables, apart from the friends' table limits; the owner and
+  (default 2, on an open server too), counted per identity over live practice
+  tables, with four times that per address since a household shares one, apart from the friends' table limits; the owner and
   admins are exempt. A refusal is 429 `too-many-practice` (or `too-fast`, past
   20 in an hour from one address). Practice tables do not count as public
   tables in use and have no `maxTableMinutes`; the idle rules close them once

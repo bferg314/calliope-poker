@@ -7,6 +7,8 @@ import { ENDED_RETENTION_MS, type RoomManager, type RoomRuntime } from './manage
 import type { RoomQuota, RoomRecord } from './room.js';
 
 const MINUTE = 60_000;
+/** An address may hold this many times one person's practice quota. */
+export const PRACTICE_PER_ADDRESS = 4;
 /** Re-save a quiet live table this often, so its Redis copy never expires under it. */
 const REFRESH_AFTER_MS = 24 * 60 * MINUTE;
 
@@ -117,7 +119,8 @@ export class TablePolicy {
       if (r.quota.openedBy === user.id) mine++;
       if (r.quota.ip === ip) fromHere++;
     }
-    if (mine >= max || fromHere >= max) return 'too-many-practice';
+    // A household shares one address, so the address gets room for a few people.
+    if (mine >= max || fromHere >= max * PRACTICE_PER_ADDRESS) return 'too-many-practice';
     if (!this.practiceLimiter.allow(`ip:${ip}`)) return 'too-fast';
     return { quota: { openedBy: user.id, ip } };
   }

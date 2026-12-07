@@ -350,6 +350,10 @@ The most important component. Three primary controls, always in the same order, 
 
 Title "Calliope Poker" at `--t-display` with a printed ornament above it. Two actions: "Deal a new table" and "Join with a code" (six-character input, uppercase, auto-advances). Below, a single line of `--t-small`: "Rooms are private. No accounts, just a name for the evening."
 
+Under "Deal a new table" sit **Play solo** and **Trainer**, two equal ink buttons on one line, with one micro line under them: "Hold'em against five bots, just you. The trainer adds a coach for every decision." Each is one click to a table already dealing; there is no form. "Deal a new table" stays the single red action, because a night with friends is what the app is for. On a server where only its hosts open tables, the practice buttons still show under the note that says so: anyone with a name may practise.
+
+At a practice table the room code in the top bar is replaced by a plain small caps "solo" or "trainer", and the menu has no "Invite someone": there is nobody to share it with.
+
 ### Identity
 
 First visit: "You're **Quiet Heron** tonight." with a pencil icon to rename. Under it, the recovery phrase is printed as a ticket:

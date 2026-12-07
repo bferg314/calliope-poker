@@ -535,6 +535,8 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   // Out of chips, the next thing to do is buy back in, so it goes where the
   // buttons are rather than in a corner of the seat.
   const canRebuyNow = !!me?.canRebuy && mySeat !== null && table.seats[mySeat]?.stack === 0 && !legal;
+  // A practice table deals only while its owner is in (the server holds the next hand).
+  const ownerWaitedOn = practice && mySeat !== null && (!!table.seats[mySeat]?.sittingOut || table.seats[mySeat]?.stack === 0);
   const canDeal = isHost && room.phase === 'playing' && !hand && !room.settings.autoDeal && seatedWithChips >= 2;
   // A public table the server will close soon says so, well before it happens.
   const closesIn = room.serverLimit ? room.serverLimit.expiresAt - now : null;
@@ -557,6 +559,8 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
           : room.phase === 'playing' && !hand
             ? seatedWithChips < 2
               ? 'waiting for a second player'
+              : ownerWaitedOn
+                ? table.seats[mySeat!]?.sittingOut ? 'dealing waits until you sit back in' : 'dealing waits for your re-buy'
               : room.settings.autoDeal
                 ? 'shuffling'
                 : isHost ? 'deal when you are ready' : 'waiting for the host to deal'

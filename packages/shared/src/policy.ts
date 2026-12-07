@@ -27,8 +27,8 @@ export const instancePolicySchema = z.object({
    */
   abandonedHours: z.number().int().positive().max(30 * 24).nullable(),
   /**
-   * Live practice tables (solo or trainer) one identity, or one address, may
-   * have open at once. Anyone with a name may start them, whoever may open
+   * Live practice tables (solo or trainer) one identity may have open at once;
+   * one address may have four times as many, since a household shares one. Anyone with a name may start them, whoever may open
    * friends' tables, and they count apart from those. The owner and admins
    * are exempt, as they are from the other limits. Policies saved before
    * practice tables existed read as the default.

@@ -79,9 +79,14 @@ describe('starting a practice table', () => {
     expect(third.json().error.code).toBe('too-many-practice');
     // Practice tables take nothing from the friends' quota.
     expect((await as(h, 'ann', 'POST', '/api/rooms', {})).statusCode).toBe(200);
-    // Another name from the same address shares the address's quota.
-    expect((await start('bob')).json().error.code).toBe('too-many-practice');
-    expect((await start('bob', 'solo', '198.51.100.7')).statusCode).toBe(200);
+    // Other names at the same address get their own, up to four people's worth.
+    for (const who of ['bob', 'cy', 'di']) {
+      expect((await start(who, 'solo')).statusCode).toBe(200);
+      expect((await start(who, 'trainer')).statusCode).toBe(200);
+    }
+    later();
+    expect((await start('ed')).json().error.code).toBe('too-many-practice');
+    expect((await start('ed', 'solo', '198.51.100.7')).statusCode).toBe(200);
   });
 
   it('frees a slot once a practice night ends', async () => {
