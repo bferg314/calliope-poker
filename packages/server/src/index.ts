@@ -64,7 +64,7 @@ async function main(): Promise<void> {
     persist: (record) => store.save(record),
     forget: (record) => store.remove(record.code),
     onRoomCancelled: (record) => db.roomCancelled(record.code, Date.now()),
-    onRoomCreated: (record) => db.insertRoom({ code: record.code, name: record.name, hostId: record.hostId, createdAt: record.createdAt, settings: record.settings }),
+    onRoomCreated: (record) => db.insertRoom({ code: record.code, name: record.name, mode: record.mode, hostId: record.hostId, createdAt: record.createdAt, settings: record.settings }),
     onRoomStarted: (record) => db.roomStarted(record.code, record.clock.startedAt ?? Date.now()),
     onHandSettled: (record, summary) => db.insertHand(record.code, summary),
     onNightEnded: (record, report) => db.roomEnded(record.code, record.name, report.endedAt, report),

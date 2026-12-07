@@ -110,7 +110,7 @@ Host commands: `start`, `pause`, `deal`, `set-settings { settings }`, `add-bot {
 { type: 'pong', now }
 ```
 
-`RoomView` (see `packages/shared/src/protocol.ts`) carries the room phase, settings, the redacted table, the viewer's own status (`me`), members and their connection state, the buy-in ledger, the night clock, the current level, the current action deadline, the last settled hand, and the night report once the night has ended.
+`RoomView` (see `packages/shared/src/protocol.ts`) carries the room's `mode` (`friends`, `solo` or `trainer`, see below), the room phase, settings, the redacted table, the viewer's own status (`me`), members and their connection state, the buy-in ledger, the night clock, the current level, the current action deadline, the last settled hand, and the night report once the night has ended.
 
 ### The clock
 
@@ -123,6 +123,15 @@ The night is measured in **playing time**, not wall time, so a pause does not bu
 Stakes only ever change **between hands**. The ladder is generated from the room's base stakes with `levelLadder()` in `@calliope/shared`, the same pure function the server uses, so a client preview cannot disagree with what actually gets dealt.
 
 Bet and raise amounts are "to" totals for the street, the same numbers `legalActions()` from `@calliope/engine` produces. Clients should compute legal actions locally with that function and the snapshot; the server validates every action with the same code.
+
+## Room modes
+
+Every room has a `mode` (`packages/shared/src/mode.ts`): `friends` for a table
+shared by code, as every table was before practice, and `solo` or `trainer` for
+a practice table. It is written once, when the room is created, to the Redis
+record and to `rooms.mode` in Postgres, and never changes. A Redis record saved
+before modes existed is read as `friends`, and so are old Postgres rows, through
+the column's default.
 
 ## Room phases
 

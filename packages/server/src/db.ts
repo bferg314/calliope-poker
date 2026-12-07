@@ -1,6 +1,6 @@
 import postgres from 'postgres';
 import type { HandSummary, } from '@calliope/engine';
-import type { AdminKeyView, InstancePolicy, NightReport, TableTemplate } from '@calliope/shared';
+import type { AdminKeyView, InstancePolicy, NightReport, RoomMode, TableTemplate } from '@calliope/shared';
 
 export type Sql = ReturnType<typeof postgres>;
 
@@ -86,6 +86,9 @@ CREATE TABLE IF NOT EXISTS rooms (
 -- For databases created before a table could be cancelled. It has to come after
 -- the CREATE above, or a fresh database fails here before the table exists.
 ALTER TABLE rooms ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
+-- Friends' table or practice (solo, trainer). A constant default fills old rows
+-- without rewriting them, and every room written since states its mode.
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'friends';
 
 CREATE TABLE IF NOT EXISTS room_players (
   room_code text NOT NULL REFERENCES rooms(code) ON DELETE CASCADE,
@@ -285,10 +288,10 @@ export class Db {
     return rows.length > 0;
   }
 
-  async insertRoom(room: { code: string; name: string; hostId: string; createdAt: number; settings: unknown }): Promise<void> {
+  async insertRoom(room: { code: string; name: string; mode: RoomMode; hostId: string; createdAt: number; settings: unknown }): Promise<void> {
     await this.sql`
-      INSERT INTO rooms (code, name, host_id, created_at, settings)
-      VALUES (${room.code}, ${room.name}, ${room.hostId}, ${new Date(room.createdAt)}, ${this.sql.json(room.settings as never)})
+      INSERT INTO rooms (code, name, mode, host_id, created_at, settings)
+      VALUES (${room.code}, ${room.name}, ${room.mode}, ${room.hostId}, ${new Date(room.createdAt)}, ${this.sql.json(room.settings as never)})
       ON CONFLICT (code) DO NOTHING`;
   }
 

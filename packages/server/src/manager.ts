@@ -6,7 +6,7 @@ import {
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
 import {
   BOT_PERSONALITIES, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
-  type HostCommand, type LevelSchedule, type MemberView, type NightReport, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
+  type HostCommand, type LevelSchedule, type MemberView, type NightReport, type RoomMode, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
 } from '@calliope/shared';
 import type { BotRunner } from './bot-pool.js';
 import {
@@ -138,12 +138,12 @@ export class RoomManager {
    */
   async create(
     host: { id: string; name: string },
-    opts: { name?: string; passwordHash?: string | null; settings?: Partial<RoomSettings>; code?: string; quota?: RoomQuota | null },
+    opts: { name?: string; passwordHash?: string | null; settings?: Partial<RoomSettings>; code?: string; quota?: RoomQuota | null; mode?: RoomMode },
   ): Promise<RoomRecord> {
     let code = opts.code && !this.rooms.has(opts.code) ? opts.code : randomRoomCode();
     while (this.rooms.has(code)) code = randomRoomCode();
     if (opts.settings) roomSettingsSchema.partial().parse(opts.settings);
-    const record = newRoom({ code, host, name: opts.name, passwordHash: opts.passwordHash ?? null, settings: opts.settings, quota: opts.quota ?? null, now: Date.now() });
+    const record = newRoom({ code, host, name: opts.name, passwordHash: opts.passwordHash ?? null, settings: opts.settings, quota: opts.quota ?? null, mode: opts.mode ?? 'friends', now: Date.now() });
     const rt = this.runtime(record);
     this.rooms.set(code, rt);
     await this.deps.onRoomCreated(record);
@@ -918,6 +918,7 @@ export class RoomManager {
     return {
       code: r.code,
       name: r.name,
+      mode: r.mode,
       hostId: r.hostId,
       hasPassword: r.passwordHash !== null,
       phase: r.phase,
@@ -967,6 +968,7 @@ export class RoomManager {
       out.push({
         code: r.code,
         name: r.name,
+        mode: r.mode,
         phase: r.phase,
         seat: seat === -1 ? null : seat,
         stack: seat === -1 ? 0 : r.table.seats[seat]?.stack ?? 0,
