@@ -29,7 +29,8 @@ async function main(): Promise<void> {
   const db = new Db(sql);
   const store = new Store(config.redisUrl);
   await store.connect();
-  const auth = new Auth(db, config.publicUrl.startsWith('https://'), config.hostKey);
+  const auth = new Auth(db, config.publicUrl.startsWith('https://'), config.hostKey, config.testMode);
+  if (config.testMode) app.log.warn('CALLIOPE_TEST_MODE is on: no limit on new names. For tests only.');
   const policy = await TablePolicy.load(db, auth.owned);
   if (config.hostKey) {
     if (config.hostKey.length < 16) app.log.warn('HOST_KEY is short. Use a long random one: openssl rand -base64 24');

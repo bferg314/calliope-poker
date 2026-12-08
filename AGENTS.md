@@ -90,10 +90,19 @@ Windows; it falls in an excluded range.
   takes sizes and the presets `phones`, `tablet`, `desktop` and `all`, mixed
   (`VIEWPORTS=phones,1280x800`). A change to the bet slip on a phone is
   `VARIANTS=holdem,omaha COUNTS=6,8 VIEWPORTS=phones`, a few minutes. Run the
-  full matrix once, before a PR. Results depend on random game state, so run the
-  full matrix twice before trusting a pass.
+  full matrix once, before a PR, in parallel parts with
+  `npm run e2e:layout-shards --workspace @calliope/web` (`e2e/layout-shards.mjs`;
+  `SHARDS`, default one fewer than the cores), which merges the parts' findings
+  into one summary. Run it against a throwaway server in test mode (below), so
+  the parts are not refused new names. Results depend on random game state, so
+  run the full matrix twice before trusting a pass.
+- **Test mode**: `CALLIOPE_TEST_MODE=1` with `HOST=127.0.0.1` lifts the limit on
+  new names from one address, for browser tests on a throwaway server. The
+  server refuses to start with it under `NODE_ENV=production` or on any other
+  address. Never set it on the compose stack.
 - Rebuild the client before screenshots. Many e2e runs in a row trip the
-  server's "too many new names" limit; restart the dev server to clear it.
+  server's "too many new names" limit; run the dev server in test mode, or
+  restart it to clear the limit.
 - Practice tables count against a quota per address (eight by default), and
   they live in Redis, so a restart does not clear them. `e2e/practice.mjs`
   ends its own tables; a script that leaves them open will, after a few runs,

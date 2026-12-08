@@ -52,6 +52,29 @@ const VIEWPORTS = [...new Set(list(process.env.VIEWPORTS, ['all']).flatMap((v) =
     if (!(width > 0 && height > 0)) throw new Error(`VIEWPORTS: "${s}" is neither WIDTHxHEIGHT nor one of ${Object.keys(VIEWPORT_PRESETS).join(', ')}`);
     return { width, height, tag: s };
   });
+// SHARDS and SHARD split the games x table sizes across parallel runs (see
+// e2e/layout-shards.mjs). Each job keeps its place in the full grid, and jobs are
+// dealt out longest first (more seats, and atomic and Cincinnati, take longer),
+// each to the shard with the least work so far. Shard 0 also checks the landing
+// page, lobby, themes, profile and night report.
+const SHARDS = Math.max(1, Number(process.env.SHARDS ?? 1) || 1);
+const SHARD = Number(process.env.SHARD ?? 0) || 0;
+const JOBS = (() => {
+  const all = [];
+  VARIANTS.forEach((variant, vi) => COUNTS.forEach((players, ci) => {
+    if (players <= MAX_PLAYERS[variant]) all.push({ variant, players, index: vi * COUNTS.length + ci });
+  }));
+  const cost = (j) => j.players * (j.variant === 'atomic' || j.variant === 'cincinnati' ? 2 : 1);
+  const load = Array(SHARDS).fill(0);
+  const mine = [];
+  for (const j of [...all].sort((a, b) => cost(b) - cost(a) || a.index - b.index)) {
+    const k = load.indexOf(Math.min(...load));
+    load[k] += cost(j);
+    if (k === SHARD) mine.push(j);
+  }
+  return mine.sort((a, b) => a.index - b.index);
+})();
+const MAIN_SHARD = SHARD === 0;
 const THEMES = ['Felt', 'Paper & ink', 'Midnight', 'Noir', 'Oxblood', 'Lido', 'Royale'];
 
 const browser = await chromium.launch({
@@ -353,22 +376,22 @@ await page.waitForSelector('.ticket');
 await page.getByRole('button', { name: 'Got it' }).click();
 await unlockIfNeeded();
 await page.waitForSelector('text=Deal a new table');
-for (const vp of VIEWPORTS) {
+for (const vp of MAIN_SHARD ? VIEWPORTS : []) {
   await page.setViewportSize(vp);
   await check(`landing @${vp.tag}`, { shot: `landing-${vp.tag}.png` });
 }
 
 // ---- Every game at every table size ----
 let lastCode = null;
-for (const variant of VARIANTS) {
-  for (const players of COUNTS) {
-    if (players > MAX_PLAYERS[variant]) continue;
+if (SHARDS > 1) log(`shard ${SHARD + 1} of ${SHARDS}: ${JOBS.map((j) => `${j.variant} ×${j.players}`).join(', ')}`);
+for (const { variant, players, index } of JOBS) {
+  {
     const where = `${variant} ×${players}`;
     log(where);
-    await openTable(variant, players, variant === VARIANTS[0] && players === COUNTS[0]);
+    await openTable(variant, players, MAIN_SHARD && index === JOBS[0].index);
     lastCode = page.url().split('/r/')[1];
     // Play at a different window size each time, so the turn stamp is checked at all of them.
-    const playAt = VIEWPORTS[(VARIANTS.indexOf(variant) * COUNTS.length + COUNTS.indexOf(players)) % VIEWPORTS.length];
+    const playAt = VIEWPORTS[index % VIEWPORTS.length];
     await page.setViewportSize(playAt);
     if (!(await playToLateStreet(`${where} @${playAt.tag}`, variant))) fail(where, `never reached a late street on our turn (${await stuckAt(`stuck-${variant}-${players}.png`)})`);
     await page.waitForTimeout(1800); // let the stamp lift
@@ -483,7 +506,7 @@ for (const variant of VARIANTS) {
 }
 
 // ---- Themes, on the last table ----
-if (lastCode) {
+if (lastCode && MAIN_SHARD) {
   for (const theme of THEMES) {
     await page.setViewportSize({ width: 400, height: 780 });
     await page.goto(`${BASE}/me`);
@@ -499,15 +522,15 @@ if (lastCode) {
 }
 
 // ---- Profile ----
-await page.goto(`${BASE}/me`);
-await page.waitForSelector('text=your profile');
-for (const vp of VIEWPORTS) {
+if (MAIN_SHARD) await page.goto(`${BASE}/me`);
+if (MAIN_SHARD) await page.waitForSelector('text=your profile');
+for (const vp of MAIN_SHARD ? VIEWPORTS : []) {
   await page.setViewportSize(vp);
   await check(`profile @${vp.tag}`, { shot: `profile-${vp.tag}.png` });
 }
 
 // ---- Night report, from the last table ----
-if (lastCode) {
+if (lastCode && MAIN_SHARD) {
   await page.setViewportSize({ width: 400, height: 780 });
   await page.goto(`${BASE}/r/${lastCode}`);
   await page.waitForSelector('.table-area');
