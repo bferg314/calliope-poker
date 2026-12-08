@@ -19,7 +19,7 @@ hand.
 </tr>
 <tr>
 <td align="center"><em>A phone is a first-class seat</em></td>
-<td align="center"><em>Raise with presets or the slider</em></td>
+<td align="center"><em>Raise with presets, − and +, or the keypad</em></td>
 <td align="center"><em>Tap a card to throw it away</em></td>
 </tr>
 </table>
