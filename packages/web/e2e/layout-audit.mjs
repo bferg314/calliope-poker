@@ -486,7 +486,14 @@ for (const { variant, players, index } of JOBS) {
       return { layout: document.querySelector('.table-screen')?.getAttribute('data-layout'), parts, seats, saysPot: !!slip.querySelector('.slip-pot'), clip, labelHit };
     });
     // The most the slip may clip off the bottom of the pot's amount before that fails.
+    // Accepted (Bryan, 2026-12-08): on a 360x640 phone at a full table the slip may
+    // cover up to 30px of it; every other size keeps 8px.
     const POT_CLIP_PX = 8;
+    const POT_CLIP_SMALL_PX = 30;
+    const potClipLimit = () => {
+      const v = page.viewportSize();
+      return v && v.width === 360 && v.height === 640 ? POT_CLIP_SMALL_PX : POT_CLIP_PX;
+    };
     const judgeSlip = async (at, keypad) => {
       const c = await slipCovers();
       if (!c) return;
@@ -496,9 +503,10 @@ for (const { variant, players, index } of JOBS) {
         if (part === 'pot side line') { console.log(`  note: ${at} lies over the line under the pot`); continue; }
         if (part === 'pot' && keypad && c.saysPot) continue;
         // Accepted (Bryan, 2026-12-08): on a short phone at a full table the slip may clip the
-        // bottom of the pot's amount by a few pixels, since the slip says the pot itself.
-        if (part === 'pot' && c.saysPot && !c.labelHit && c.clip > 0 && c.clip <= POT_CLIP_PX) {
-          console.log(`  note: ${at} clips the pot's amount by ${c.clip}px (accepted; the slip says the pot)`);
+        // bottom of the pot's amount, since the slip says the pot itself, as long as the label is clear.
+        const limit = potClipLimit();
+        if (part === 'pot' && c.saysPot && !c.labelHit && c.clip > 0 && c.clip <= limit) {
+          console.log(`  note: ${at} clips the pot's amount by ${c.clip}px (accepted up to ${limit}px; the slip says the pot)`);
           continue;
         }
         if (part === 'pot') console.log(`  note: ${at} pot cover: amount clipped ${c.clip}px, label ${c.labelHit ? 'covered' : 'clear'}`);
