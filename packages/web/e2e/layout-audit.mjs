@@ -372,17 +372,31 @@ for (const variant of VARIANTS) {
     await page.setViewportSize(phone);
     await page.waitForTimeout(250);
 
-    // The bet panel, opened: it may lie over the table, but must not squeeze it.
+    // The bet panel, opened, and with its keypad: it may lie over the table,
+    // but must not squeeze it, and every control in it is a finger wide and tall.
+    // On a phone upright and on its side.
     const raise = page.locator('.action-bar .btn-red:not([disabled])[aria-expanded]');
-    if (await raise.count()) {
+    for (const vp of [phone, VIEWPORTS.find((v) => v.width > v.height && v.height < 520)].filter(Boolean)) {
+      if (!(await raise.count())) break;
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(250);
       await raise.first().click();
       await page.waitForTimeout(300);
-      if (await page.locator('.bet-panel').count()) {
-        await check(`${where} bet panel @${phone.tag}`, { table: true, shot: `bet-${variant}-${players}-${phone.tag}.png` });
-        await page.getByRole('button', { name: 'cancel' }).click();
-        await page.waitForTimeout(200);
-      }
+      if (!(await page.locator('.bet-panel').count())) continue;
+      await check(`${where} bet panel @${vp.tag}`, { table: true, shot: `bet-${variant}-${players}-${vp.tag}.png` });
+      await page.locator('.bet-panel .amount-toggle').click();
+      await page.waitForTimeout(200);
+      await check(`${where} bet keypad @${vp.tag}`, { table: true, shot: `bet-keypad-${variant}-${players}-${vp.tag}.png` });
+      const small = await page.evaluate(() => [...document.querySelectorAll('.bet-panel button, .bet-panel [role=spinbutton]')]
+        .map((el) => [el.getAttribute('aria-label') || el.textContent.trim(), el.getBoundingClientRect()])
+        .filter(([, r]) => r.width > 0 && (r.width < 43.5 || r.height < 43.5))
+        .map(([n, r]) => `${n} ${Math.round(r.width)}×${Math.round(r.height)}`));
+      for (const sm of small) fail(`${where} bet slip @${vp.tag}`, `under a finger's size: ${sm}`);
+      await page.locator('.bet-panel .bet-cancel').click();
+      await page.waitForTimeout(200);
     }
+    await page.setViewportSize(phone);
+    await page.waitForTimeout(250);
     const during = await tableRect();
     const until = Date.now() + 120_000;
     while (Date.now() < until && !(await page.locator('.result-line').count())) {
