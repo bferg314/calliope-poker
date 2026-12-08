@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Action, LegalActions } from '@calliope/engine';
 import { fmt } from '../format.js';
 import { BetPanel } from './BetPanel.js';
+import { isAllIn, type BetSpot } from '../betSizing.js';
 import { Icon } from './Icon.js';
 import { actionFor, currentKeys } from '../keys.js';
 import { arm, resolve, stillArmed, type Ahead, type Armed, type PreKind } from '../preActions.js';
@@ -13,6 +14,8 @@ interface ActionBarProps {
   waitingFor: string | null;
   onAction: (a: Action) => void;
   confirmFold: boolean;
+  /** The player's spot for the bet slip: the bet it raises over and their own chips. */
+  spot?: BetSpot | null;
   /**
    * When it is not your turn but there is one thing for you to do (deal the
    * next hand, buy back in), it takes the bar's place at the bar's height.
@@ -38,7 +41,7 @@ interface ActionBarProps {
   turnKey?: string;
 }
 
-export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, panelHost, noteHost, ahead = null, turnKey = '' }: ActionBarProps): JSX.Element {
+export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = null, primary, panelHost, noteHost, ahead = null, turnKey = '' }: ActionBarProps): JSX.Element {
   const note = (text: string): JSX.Element => {
     const el = <div className="pre-note" role="status"><span>{text}</span></div>;
     return noteHost ? createPortal(el, noteHost) : el;
@@ -118,9 +121,11 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, p
     if (!legal) return;
     onAction(legal.canCheck ? { type: 'check' } : { type: 'call' });
   };
+  // One legal size (fixed limit, a short stack's shove, a pot-limit cap at the minimum): no slip, the button does it.
+  const oneSize = !!legal?.raise && (legal.raise.fixed || legal.raise.min === legal.raise.max || !spot);
   const betRaise = (): void => {
     if (!legal?.raise) return;
-    if (legal.raise.fixed) onAction({ type: legal.raise.kind, to: legal.raise.min });
+    if (oneSize) onAction({ type: legal.raise.kind, to: legal.raise.min });
     else setBetOpen((o) => !o);
   };
 
@@ -213,18 +218,18 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, p
 
   const raise = legal.raise;
   const raiseLabel = raise
-    ? raise.fixed
-      ? raise.kind === 'bet' ? `Bet ${fmt(raise.min)}` : `Raise to ${fmt(raise.min)}`
+    ? oneSize
+      ? spot && isAllIn(spot, raise.min) ? `All in ${fmt(raise.min)}` : raise.kind === 'bet' ? `Bet ${fmt(raise.min)}` : `Raise to ${fmt(raise.min)}`
       : raise.kind === 'bet' ? 'Bet' : 'Raise'
     : 'Raise';
 
   return (
     <div className="action-bar">
       {dropped && note(dropped)}
-      {betOpen && raise && !raise.fixed && (() => {
+      {betOpen && raise && spot && !oneSize && (() => {
         const panel = (
           <BetPanel
-            legal={legal}
+            spot={spot}
             onConfirm={(to) => { setBetOpen(false); onAction({ type: raise.kind, to }); }}
             onCancel={() => setBetOpen(false)}
           />
@@ -241,7 +246,7 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, p
           <kbd>{keys.call}</kbd>
         </button>
         <button className="btn btn-red" onClick={betRaise} disabled={!raise} aria-expanded={betOpen}>
-          <span>{raiseLabel}{raise && !raise.fixed && <Icon name="chevron-right" />}</span>
+          <span>{raiseLabel}{raise && !oneSize && <Icon name="chevron-right" />}</span>
           <kbd>{keys.raise}</kbd>
         </button>
       </div>

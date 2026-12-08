@@ -3,6 +3,7 @@ import {
   betInputFromView, getVariant, labelInSentence, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
 import { isPractice, SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
+import { spotFrom } from '../betSizing.js';
 import { Board, Pot } from '../components/Board.js';
 import { Card } from '../components/Card.js';
 import { readingOrder } from '../handOrder.js';
@@ -321,6 +322,19 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   // keeps its slots (or has none, for stud and draw) and nothing moves.
   const mode = room.settings.variantMode;
   const tableVariant = variant ?? (mode.kind === 'locked' ? getVariant(mode.variantId) : null);
+  // What the bet slip needs beyond the legal range: the bet it raises over and the player's own chips.
+  const betSpot = useMemo(() => {
+    if (!legal || !hand || !variant || mySeat === null) return null;
+    return spotFrom(legal, {
+      currentBet: hand.round.currentBet,
+      streetBet: hand.players[mySeat]?.streetBet ?? 0,
+      stack: table.seats[mySeat]?.stack ?? 0,
+      betting: hand.betting,
+      family: variant.family,
+      forcedBets: variant.forcedBets,
+      streetIndex: hand.streetIndex,
+    });
+  }, [legal, hand, variant, mySeat, table]);
   const boardSlots = tableVariant ? tableVariant.streets.reduce((a, s) => a + (s.deal.community ?? 0), 0) : 5;
   const drawSpec = variant && hand?.stage === 'discarding' ? variant.streets[hand.streetIndex]?.draw ?? null : null;
   const myDraw = drawSpec && hand?.round.actor === mySeat && mySeat !== null ? drawSpec : null;
@@ -903,6 +917,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                 turnKey={turnKey}
                 onAction={send}
                 confirmFold={confirmFold}
+                spot={betSpot}
                 panelHost={betSlot}
                 noteHost={noteSlot}
                 primary={
