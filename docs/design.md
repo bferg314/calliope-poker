@@ -71,7 +71,7 @@ Scale (rem, base 16px):
 
 | Token | Size | Use |
 |---|---|---|
-| `--t-display` | 3.5 | Landing title, night-report winner |
+| `--t-display` | 3.5 | The report's winner |
 | `--t-h1` | 2.25 | Screen titles, the room code |
 | `--t-h2` | 1.5 | Section titles, the player's own name |
 | `--t-h3` | 1.25 | The player's own stack, the turn stamp on a phone |
@@ -373,9 +373,7 @@ The most important component. Three primary controls, always in the same order, 
 
 Top to bottom, in a plain voice:
 
-- An eyebrow in small caps, `--accent`: "Private tables for friends".
-- Title "Calliope Poker" at `--t-display`.
-- One line under it: "Open a table and send your friends the code. You're playing as **beaker**." The first sentence shows only to someone who may open tables; a guest on a host-only server keeps the panel that explains who opens tables, with "I help run this server".
+- The plate: one illustration of Calliope at cards with crows in a moonlit birch wood, in the manner of Ivan Bilibin (see `NOTICE.md`), in place of a title. Below 560px wide it is Calliope and one rook (3:2); from 560px, where the page is 528px wide, Calliope and four crows (about 1.95:1), whose detail is lost on a phone. It fills the page's width and keeps its own printed border: no frame, radius or filter of ours, so it is the same on every theme. On a short screen (a phone on its side) the four crows scale down whole to a third of the height, so "Open a table" stays in view; the art is never cropped. WebP only, in `public/art/` at 1x and 2x of the width it is drawn at, loaded eagerly at high priority. Its alt text, one for both: "Calliope plays cards with crows in a moonlit birch wood." The page's `<h1>` "Calliope Poker" is there for screen readers only (`.sr-only`). The player's name is in the top bar, which wraps a long name onto a second line rather than cutting it. A guest on a host-only server sees the plate over the panel that explains who opens tables, with "I help run this server".
 - **Open a table**, the single red action, because a session with friends is what the app is for. Its form (name, password, template) opens in place.
 - Join, straight under it: label "Got a code from someone?", the six-character code field (uppercase) and Join. Join stays usable when tables cannot be opened here, when the public tables are all in use, and while the key panel is open.
 - A ruled "Or play by yourself", then **Solo** and **Trainer**, two equal outline buttons side by side, each a title in the display face over one `--t-small` line about the game it deals ("Hold'em against five bots.", "Hold'em, with notes on every decision."). Each is one click to a table already dealing, for everyone with a name, host-only servers included. They are the way into playing alone: when they deal games beyond Hold'em, the line follows the game chosen. Each button's accessible name is its title alone; the line is its description.

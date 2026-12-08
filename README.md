@@ -261,6 +261,8 @@ See `docs/variants.md`. A variant is mostly a list of streets; the engine handle
 MIT. See `LICENSE`.
 
 The project also redistributes the EFF short wordlist (CC BY 4.0) and two fonts
-under the SIL Open Font License. Those are credited in `NOTICE.md`, with the full
+under the SIL Open Font License, and the landing page's two illustrations, which
+are not under the MIT licence and in which no copyright is claimed. Those are
+credited in `NOTICE.md`, with the full
 font license texts in `licenses/`. Keep both files with the code if you fork or
 repackage it.

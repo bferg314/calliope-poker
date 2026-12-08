@@ -94,3 +94,11 @@ live under `packages/web/public/decks/`, each with its licence in its own
 The fallback card shown before a deck loads, and the chips, are original SVG
 drawn for this project (`packages/web/src/components/Card.tsx` and `Chip.tsx`).
 Decks a player imports stay in that player's browser and are not distributed.
+
+## Landing page illustrations
+
+The two landing page illustrations (`packages/web/public/art/landing-rook-*.webp`
+and `landing-crows-*.webp`), Calliope playing cards with a rook and with four
+crows in a moonlit birch wood, were made with OpenAI's ChatGPT image generation
+from prompts by Bryan Ferguson, in the manner of Ivan Bilibin. No copyright is
+claimed in them.
