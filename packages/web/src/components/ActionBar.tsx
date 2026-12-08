@@ -56,6 +56,11 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = nul
   // the bar shows it going through rather than live buttons to press twice.
   const [sentOn, setSentOn] = useState<string | null>(null);
   const checkCallRef = useRef<HTMLButtonElement>(null);
+  const raiseRef = useRef<HTMLButtonElement>(null);
+  // The open slip's "place the bet", for the raise key and a controller's Y.
+  const confirmRef = useRef<(() => void) | null>(null);
+  // Set when the slip closes from under the player's focus, so focus comes back to the bar.
+  const refocus = useRef(false);
   const turnSig = legal ? `${turnKey}:${legal.seat}:${legal.toCall}` : null;
   const auto = legal && armed ? resolve(armed, turnKey, legal) : null;
 
@@ -108,9 +113,23 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = nul
   };
 
   useEffect(() => {
+    if (document.activeElement?.closest('.bet-panel')) refocus.current = true;
     setBetOpen(false);
     setFoldArmed(false);
   }, [legal?.seat, legal?.toCall, legal?.raise?.min]);
+
+  // A slip cancelled, or closed by the turn moving on, hands focus back to Raise, or to Check/Call if Raise is gone.
+  useEffect(() => {
+    if (betOpen || !refocus.current) return;
+    refocus.current = false;
+    const raiseBtn = raiseRef.current;
+    (raiseBtn && !raiseBtn.disabled ? raiseBtn : checkCallRef.current)?.focus({ preventScroll: true });
+  }, [betOpen, legal]);
+
+  const cancelSlip = (): void => {
+    refocus.current = true;
+    setBetOpen(false);
+  };
 
   const fold = (): void => {
     if (!legal) return;
@@ -140,11 +159,19 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = nul
   }, []);
   onKeyRef.current = (e: KeyboardEvent): void => {
     if (!legal && !ahead) return;
+    // Already handled (the slip takes digits and its own keys first), a shortcut of the browser's, or a held key.
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.repeat) return;
     const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+    const typing = t instanceof HTMLInputElement ? !['range', 'checkbox', 'radio', 'button', 'submit'].includes(t.type) : !!t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+    if (typing) return;
     const act = actionFor(e, keys);
     if (!act) return;
     e.preventDefault();
+    // With the slip open, the raise key places the bet; fold and call wait until it is closed.
+    if (betOpen) {
+      if (act === 'raise') confirmRef.current?.();
+      return;
+    }
     if (legal && (auto || sentOn === turnSig)) return; // already done, as chosen
     // Before your turn the same keys set what you will do.
     if (!legal) toggle(act === 'fold' ? 'check-fold' : act);
@@ -231,7 +258,8 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = nul
           <BetPanel
             spot={spot}
             onConfirm={(to) => { setBetOpen(false); onAction({ type: raise.kind, to }); }}
-            onCancel={() => setBetOpen(false)}
+            onCancel={cancelSlip}
+            confirmRef={confirmRef}
           />
         );
         return panelHost ? createPortal(panel, panelHost) : panel;
@@ -245,7 +273,7 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = nul
           <span>{legal.canCheck ? 'Check' : `Call ${fmt(legal.callAmount)}`}</span>
           <kbd>{keys.call}</kbd>
         </button>
-        <button className="btn btn-red" onClick={betRaise} disabled={!raise} aria-expanded={betOpen}>
+        <button ref={raiseRef} className="btn btn-red" onClick={betRaise} disabled={!raise} aria-expanded={oneSize ? undefined : betOpen}>
           <span>{raiseLabel}{raise && !oneSize && <Icon name="chevron-right" />}</span>
           <kbd>{keys.raise}</kbd>
         </button>

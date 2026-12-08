@@ -1027,11 +1027,6 @@
   letter-spacing: 0.06em;
 }
 
-.bet-slot .bet-panel .amount-row input {
-  min-height: var(--hit);
-  padding-top: 0;
-  padding-bottom: 0;
-}
 
 .bet-slot .bet-panel .confirm-row .btn-red {
   min-height: var(--hit);
@@ -1056,12 +1051,75 @@
   gap: var(--s-3);
 }
 
-.bet-panel .amount-row input {
+/* The amount: not a text field, so a phone never raises its keyboard. − and + either side, the keypad's toggle after. */
+.bet-panel .stepper {
+  display: flex;
+  align-items: stretch;
+  gap: var(--s-1);
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.bet-panel .stepper .btn {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  padding: 0;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bet-panel .amount {
+  flex: 0 1 9rem;
+  min-width: 5.5rem;
+  min-height: var(--hit);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--ink);
+  background: var(--paper);
   font-size: var(--t-h2);
-  width: 150px;
-  text-align: right;
   font-variant-numeric: tabular-nums;
-  min-height: 48px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Chosen rather than typed: the next digit replaces it, so it reads as selected. */
+.bet-panel .amount[data-fresh] span {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.bet-panel .amount[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.bet-panel .amount:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The keypad takes the slider's and the presets' place, so the slip does not grow. */
+/* Two rows of six, the height of the slider and presets it stands in for. */
+.bet-panel .keypad {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(var(--hit), 1fr));
+  gap: var(--s-1);
+}
+
+.bet-panel .keypad .btn {
+  min-height: var(--hit);
+  padding: 0;
+  touch-action: manipulation;
+}
+
+.bet-panel .keypad .btn.num {
+  font-size: var(--t-body);
+  font-variant-caps: normal;
 }
 
 .bet-panel input[type='range'] {
@@ -1071,10 +1129,10 @@
   margin: 0;
 }
 
-/* Each preset says what it bets: its name over the amount. Up to six, so they wrap on a phone. */
+/* Each preset says what it bets: its name over the amount. Up to six in a row, each at least a finger wide. */
 .bet-panel .presets {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(var(--hit), 3.25rem), 1fr));
   gap: var(--s-1);
 }
 
