@@ -919,6 +919,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                 confirmFold={confirmFold}
                 spot={betSpot}
                 panelHost={betSlot}
+                footed={layout === 'phone'}
                 noteHost={noteSlot}
                 primary={
                   canRebuyNow

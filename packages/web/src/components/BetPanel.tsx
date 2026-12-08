@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { fmt } from '../format.js';
 import {
@@ -11,6 +12,13 @@ interface BetPanelProps {
   onCancel: () => void;
   /** Set to the slip's own "place the bet", for the raise key and a controller's Y. */
   confirmRef?: MutableRefObject<(() => void) | null>;
+  /**
+   * On a phone: the action bar's row, where "place the bet" and cancel go while
+   * the slip is open, so what lies over the felt is only the amount and the
+   * presets (or the keypad). The slider is left out there. Null until the row
+   * is laid out; undefined everywhere else.
+   */
+  foot?: HTMLElement | null;
 }
 
 const MAX_DIGITS = 9;
@@ -61,7 +69,7 @@ function useHold(fn: () => void): {
  * arrows step and Enter places the bet. Presets say what they bet; the confirm
  * button says what the bet does to your stack. Sizing lives in betSizing.ts.
  */
-export function BetPanel({ spot, onConfirm, onCancel, confirmRef }: BetPanelProps): JSX.Element {
+export function BetPanel({ spot, onConfirm, onCancel, confirmRef, foot }: BetPanelProps): JSX.Element {
   const { min, max, kind } = spot;
   // What has been typed or chosen, as digits; empty while the player clears it to type afresh.
   const [draft, setDraft] = useState(String(min));
@@ -74,6 +82,8 @@ export function BetPanel({ spot, onConfirm, onCancel, confirmRef }: BetPanelProp
   const amountRef = useRef<HTMLDivElement>(null);
   const sliderRef = useRef<HTMLInputElement>(null);
   const keypadId = useId();
+  // On a phone the confirm row is in the action bar, and there is no slider.
+  const footed = foot !== undefined;
 
   const value = draft === '' ? Number.NaN : Number(draft);
   const valid = isLegal(spot, value);
@@ -132,6 +142,8 @@ export function BetPanel({ spot, onConfirm, onCancel, confirmRef }: BetPanelProp
     { id: 'max', label: maxLabel(spot), amount: max },
   ];
   const range = `${fmt(min)} to ${fmt(max)}`;
+  const confirmLabel = `${kind === 'bet' ? 'Bet' : 'Raise to'} ${valid ? fmt(value) : `${fmt(min)}–${fmt(max)}`}${allIn ? ' · all in' : ''}`;
+  const effect = valid ? `puts in ${fmt(putsIn(spot, value))} · leaves ${fmt(leaves(spot, value))}` : `between ${range}`;
   const label = kind === 'bet' ? 'Bet amount' : 'Raise to amount';
 
   return (
@@ -151,7 +163,11 @@ export function BetPanel({ spot, onConfirm, onCancel, confirmRef }: BetPanelProp
       }}
     >
       <div className="amount-row">
-        <span className="label">{kind === 'bet' ? 'bet' : 'raise to'}</span>
+        <span className="label">
+          {kind === 'bet' ? 'bet' : 'raise to'}
+          {/* On a phone the slip may lie over the pot, so it says the pot itself. */}
+          {footed && <span className="slip-pot"><span className="label">pot</span> <span className="num">{fmt(spot.potTotal)}</span></span>}
+        </span>
         {/* − and + are for a finger or a mouse; from a keyboard or a controller the amount steps itself, as a spinbutton's buttons do. */}
         <div className="stepper">
           <button type="button" className="btn step-down" tabIndex={-1} aria-label="One big blind less" title="One big blind less" disabled={valid && value <= min} {...down}>
@@ -216,7 +232,7 @@ export function BetPanel({ spot, onConfirm, onCancel, confirmRef }: BetPanelProp
         </div>
       ) : (
         <>
-          <input
+          {!footed && <input
             ref={sliderRef}
             type="range"
             min={0}
@@ -226,7 +242,7 @@ export function BetPanel({ spot, onConfirm, onCancel, confirmRef }: BetPanelProp
             onChange={(e) => choose(stopAmount(spot, Number(e.target.value)))}
             aria-label="Amount slider"
             aria-valuetext={fmt(stopAmount(spot, stopIndex(spot, Number.isFinite(value) ? value : min)))}
-          />
+          />}
           <div className="presets">
             {sizes.map((p) => (
               <button key={p.id} type="button" className={`btn preset ${valid && value === p.amount ? 'on' : ''}`} aria-pressed={valid && value === p.amount} onClick={() => choose(p.amount)}>
@@ -238,16 +254,29 @@ export function BetPanel({ spot, onConfirm, onCancel, confirmRef }: BetPanelProp
         </>
       )}
 
-      <div className="confirm-row">
-        <button type="button" className="btn btn-red bet-confirm" onClick={submit} disabled={!valid}>
-          {kind === 'bet' ? 'Bet' : 'Raise to'} {valid ? fmt(value) : `${fmt(min)}–${fmt(max)}`}
-          {allIn ? ' · all in' : ''}
-        </button>
-        <button type="button" className="btn btn-quiet bet-cancel" onClick={onCancel}>cancel</button>
-      </div>
-      <p className="micro bet-effect" aria-live="polite">
-        {valid ? `puts in ${fmt(putsIn(spot, value))} · leaves ${fmt(leaves(spot, value))}` : `between ${range}`}
-      </p>
+      {footed ? (
+        // Raise's own third of the bar becomes cancel, so a double tap on Raise opens the slip and closes it, never bets.
+        foot && createPortal(
+          <>
+            <button type="button" className="btn btn-red bet-confirm" onClick={submit} disabled={!valid}>
+              <span>{confirmLabel}</span>
+              <span className="bet-effect">{effect}</span>
+            </button>
+            <button type="button" className="btn bet-cancel" onClick={onCancel}><span>Cancel</span></button>
+          </>,
+          foot,
+        )
+      ) : (
+        <>
+          <div className="confirm-row">
+            <button type="button" className="btn btn-red bet-confirm" onClick={submit} disabled={!valid}>
+              {confirmLabel}
+            </button>
+            <button type="button" className="btn btn-quiet bet-cancel" onClick={onCancel}>cancel</button>
+          </div>
+          <p className="micro bet-effect" aria-live="polite">{effect}</p>
+        </>
+      )}
     </div>
   );
 }

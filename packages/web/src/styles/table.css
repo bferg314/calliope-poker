@@ -1179,6 +1179,39 @@
   min-height: 52px;
 }
 
+/* A phone's slip: "place the bet" takes Fold and Call's two thirds of the bar,
+   cancel takes Raise's, so a double tap on Raise opens and cancels, never bets.
+   Same height as the bar's buttons, so the table does not move. */
+.bet-foot .bet-confirm {
+  grid-column: span 2;
+  gap: 2px;
+}
+
+.bet-foot .bet-effect {
+  font-size: var(--t-micro);
+  font-variant-caps: normal;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* With the slip over the pot on a phone, the slip says the pot. */
+.bet-panel .amount-row > .label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bet-panel .slip-pot {
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.bet-panel .slip-pot .num {
+  font-variant-caps: normal;
+  letter-spacing: 0;
+  color: var(--gold);
+}
+
 /* ---------- throwing cards away ---------- */
 /* Hint and button together are exactly as tall as the action bar's buttons
    (20 + 44 = 64), so the table does not move when the draw comes round. */

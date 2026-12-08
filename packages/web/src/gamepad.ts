@@ -167,7 +167,7 @@ function press(): void {
 /** Y: bet or raise, as the raise key does; while drawing, the draw button. */
 function forward(): void {
   // In the bet slip, Y places the bet: straight to its button, whatever the raise key is.
-  const confirm = document.querySelector<HTMLButtonElement>('.bet-panel .bet-confirm');
+  const confirm = document.querySelector<HTMLButtonElement>('.bet-panel .bet-confirm, .bet-foot .bet-confirm');
   if (confirm) {
     if (!confirm.disabled) { setEditing(null); confirm.click(); }
     return;
@@ -179,8 +179,8 @@ function forward(): void {
 
 function back(): void {
   // The bet slip closes in one press, picked up or not: its amount is picked up as it opens.
-  const cancel = document.querySelector<HTMLButtonElement>('.bet-panel .bet-cancel');
-  if (cancel && document.activeElement?.closest('.bet-panel')) {
+  const cancel = document.querySelector<HTMLButtonElement>('.bet-panel .bet-cancel, .bet-foot .bet-cancel');
+  if (cancel && document.activeElement?.closest('.bet-panel, .bet-foot')) {
     setEditing(null);
     cancel.click();
     return;

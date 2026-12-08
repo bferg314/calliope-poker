@@ -374,9 +374,37 @@ for (const variant of VARIANTS) {
 
     // The bet panel, opened, and with its keypad: it may lie over the table,
     // but must not squeeze it, and every control in it is a finger wide and tall.
-    // On a phone upright and on its side.
+    // On a phone upright (also at the heights Safari leaves an iPhone with its
+    // bars showing) it covers neither the board, the pot nor your own seat; with
+    // the keypad out on a short phone it may lie over the pot, as it says the
+    // pot itself. Seats it lies over are reported, not failed. On its side too.
     const raise = page.locator('.action-bar .btn-red:not([disabled])[aria-expanded]');
-    for (const vp of [phone, VIEWPORTS.find((v) => v.width > v.height && v.height < 520)].filter(Boolean)) {
+    const iphones = [{ width: 390, height: 664, tag: '390x664' }, { width: 430, height: 746, tag: '430x746' }, { width: 390, height: 844, tag: '390x844' }];
+    const slipViews = [phone, ...iphones.filter((v) => !VIEWPORTS.some((w) => w.tag === v.tag)), ...VIEWPORTS.filter((v) => v.tag === '390x844'), VIEWPORTS.find((v) => v.width > v.height && v.height < 520)].filter(Boolean);
+    const slipCovers = () => page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect();
+      const shown = (el) => !!el && r(el).height > 0 && r(el).width > 0;
+      const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const slip = document.querySelector('.bet-panel');
+      if (!slip) return null;
+      const s = r(slip);
+      const parts = [['board', '.board .cards'], ['pot', '.middle .pot'], ['own seat', '.own-seat'], ['action bar', '.action-bar']]
+        .filter(([, sel]) => shown(document.querySelector(sel)) && hit(s, r(document.querySelector(sel)))).map(([n]) => n);
+      const seats = [...document.querySelectorAll('.table-area .seat-card')].filter((el) => shown(el) && hit(s, r(el)))
+        .map((el) => el.querySelector('.name')?.textContent?.trim() || 'open seat');
+      return { layout: document.querySelector('.table-screen')?.getAttribute('data-layout'), parts, seats, saysPot: !!slip.querySelector('.slip-pot') };
+    });
+    const judgeSlip = async (at, keypad) => {
+      const c = await slipCovers();
+      if (!c) return;
+      if (c.seats.length) console.log(`  note: ${at} lies over ${c.seats.join(', ')}`);
+      if (c.layout !== 'phone') return;
+      for (const part of c.parts) {
+        if (part === 'pot' && keypad && c.saysPot) continue;
+        fail(at, `the bet slip covers the ${part}`);
+      }
+    };
+    for (const vp of slipViews) {
       if (!(await raise.count())) break;
       await page.setViewportSize(vp);
       await page.waitForTimeout(250);
@@ -384,15 +412,17 @@ for (const variant of VARIANTS) {
       await page.waitForTimeout(300);
       if (!(await page.locator('.bet-panel').count())) continue;
       await check(`${where} bet panel @${vp.tag}`, { table: true, shot: `bet-${variant}-${players}-${vp.tag}.png` });
+      await judgeSlip(`${where} bet panel @${vp.tag}`, false);
       await page.locator('.bet-panel .amount-toggle').click();
       await page.waitForTimeout(200);
       await check(`${where} bet keypad @${vp.tag}`, { table: true, shot: `bet-keypad-${variant}-${players}-${vp.tag}.png` });
-      const small = await page.evaluate(() => [...document.querySelectorAll('.bet-panel button, .bet-panel [role=spinbutton]')]
+      await judgeSlip(`${where} bet keypad @${vp.tag}`, true);
+      const small = await page.evaluate(() => [...document.querySelectorAll('.bet-panel button, .bet-panel [role=spinbutton], .bet-foot button')]
         .map((el) => [el.getAttribute('aria-label') || el.textContent.trim(), el.getBoundingClientRect()])
         .filter(([, r]) => r.width > 0 && (r.width < 43.5 || r.height < 43.5))
         .map(([n, r]) => `${n} ${Math.round(r.width)}×${Math.round(r.height)}`));
       for (const sm of small) fail(`${where} bet slip @${vp.tag}`, `under a finger's size: ${sm}`);
-      await page.locator('.bet-panel .bet-cancel').click();
+      await page.locator('.bet-cancel').click();
       await page.waitForTimeout(200);
     }
     await page.setViewportSize(phone);

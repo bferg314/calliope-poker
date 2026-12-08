@@ -39,14 +39,21 @@ interface ActionBarProps {
   ahead?: Ahead | null;
   /** Hand number and street, to tell whether a choice made earlier still applies. */
   turnKey?: string;
+  /**
+   * On a phone: while the slip is open, its "place the bet" and cancel take the
+   * place of Fold, Call and Raise, so less of it lies over the felt.
+   */
+  footed?: boolean;
 }
 
-export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = null, primary, panelHost, noteHost, ahead = null, turnKey = '' }: ActionBarProps): JSX.Element {
+export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = null, primary, panelHost, noteHost, ahead = null, turnKey = '', footed = false }: ActionBarProps): JSX.Element {
   const note = (text: string): JSX.Element => {
     const el = <div className="pre-note" role="status"><span>{text}</span></div>;
     return noteHost ? createPortal(el, noteHost) : el;
   };
   const [betOpen, setBetOpen] = useState(false);
+  // The bar's row while a phone's slip is open: the slip's confirm and cancel go in it.
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   const [foldArmed, setFoldArmed] = useState(false);
   // Chosen on the profile page, so read once as the table opens.
   const [keys] = useState(currentKeys);
@@ -113,7 +120,7 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = nul
   };
 
   useEffect(() => {
-    if (document.activeElement?.closest('.bet-panel')) refocus.current = true;
+    if (document.activeElement?.closest('.bet-panel, .bet-foot')) refocus.current = true;
     setBetOpen(false);
     setFoldArmed(false);
   }, [legal?.seat, legal?.toCall, legal?.raise?.min]);
@@ -250,34 +257,42 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = nul
       : raise.kind === 'bet' ? 'Bet' : 'Raise'
     : 'Raise';
 
+  const slipOpen = betOpen && !!raise && !!spot && !oneSize;
+  const inFoot = slipOpen && footed;
+
   return (
     <div className="action-bar">
       {dropped && note(dropped)}
-      {betOpen && raise && spot && !oneSize && (() => {
+      {slipOpen && raise && spot && (() => {
         const panel = (
           <BetPanel
             spot={spot}
             onConfirm={(to) => { setBetOpen(false); onAction({ type: raise.kind, to }); }}
             onCancel={cancelSlip}
             confirmRef={confirmRef}
+            foot={inFoot ? foot : undefined}
           />
         );
         return panelHost ? createPortal(panel, panelHost) : panel;
       })()}
-      <div className="buttons">
-        <button className="btn" onClick={fold} aria-label="Fold">
-          <span>{foldArmed ? 'Really fold?' : 'Fold'}</span>
-          <kbd>{keys.fold}</kbd>
-        </button>
-        <button ref={checkCallRef} className="btn btn-ink" onClick={checkCall}>
-          <span>{legal.canCheck ? 'Check' : `Call ${fmt(legal.callAmount)}`}</span>
-          <kbd>{keys.call}</kbd>
-        </button>
-        <button ref={raiseRef} className="btn btn-red" onClick={betRaise} disabled={!raise} aria-expanded={oneSize ? undefined : betOpen}>
-          <span>{raiseLabel}{raise && !oneSize && <Icon name="chevron-right" />}</span>
-          <kbd>{keys.raise}</kbd>
-        </button>
-      </div>
+      {inFoot ? (
+        <div className="buttons bet-foot" ref={setFoot} />
+      ) : (
+        <div className="buttons">
+          <button className="btn" onClick={fold} aria-label="Fold">
+            <span>{foldArmed ? 'Really fold?' : 'Fold'}</span>
+            <kbd>{keys.fold}</kbd>
+          </button>
+          <button ref={checkCallRef} className="btn btn-ink" onClick={checkCall}>
+            <span>{legal.canCheck ? 'Check' : `Call ${fmt(legal.callAmount)}`}</span>
+            <kbd>{keys.call}</kbd>
+          </button>
+          <button ref={raiseRef} className="btn btn-red" onClick={betRaise} disabled={!raise} aria-expanded={oneSize ? undefined : betOpen}>
+            <span>{raiseLabel}{raise && !oneSize && <Icon name="chevron-right" />}</span>
+            <kbd>{keys.raise}</kbd>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

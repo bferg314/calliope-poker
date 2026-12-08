@@ -1,7 +1,9 @@
 // Checks the bet slip at a solo practice table, where sharp bots bet and raise:
 //   1. on a phone (touch), opening the slip focuses no text field, so no
-//      keyboard comes up; − and + step a big blind; the keypad types an amount
-//      and the bet placed is that amount
+//      keyboard comes up; place-the-bet and cancel take Fold, Call and Raise's
+//      places, with cancel where Raise was, so a double tap on Raise never bets;
+//      the slip says the pot; − and + step a big blind; the keypad types an
+//      amount and the bet placed is that amount
 //   2. from a keyboard: a held raise key does nothing; R opens the slip on the
 //      amount; arrows, Page Up, Home and End move it; digits type it (the
 //      first replaces); Escape closes it and puts focus back on Raise; R, up,
@@ -93,6 +95,9 @@ async function placed(page, to) {
   });
   check('opening the slip focuses no text field, so no keyboard comes up', !focused.typing && focused.role === 'spinbutton', JSON.stringify(focused));
   check('the slip has no text field at all', (await page.locator('.bet-panel input:not([type=range])').count()) === 0);
+  check('the slip says the pot', /pot\s*[0-9]/i.test(await page.locator('.bet-panel .slip-pot').innerText().catch(() => '')));
+  const bar = await page.evaluate(() => [...document.querySelectorAll('.action-bar .buttons button')].map((b) => b.className));
+  check('place-the-bet and cancel take the bar, with no Fold or Call under them', bar.length === 2 && bar[0].includes('bet-confirm') && bar[1].includes('bet-cancel'), JSON.stringify(bar));
   const min = await bound(page, 'min');
   const max = await bound(page, 'max');
   await page.locator('.bet-panel .step-up').tap();
@@ -109,10 +114,22 @@ async function placed(page, to) {
   check('and the confirm button says it', (await page.locator('.bet-confirm').innerText()).replace(/\s+/g, ' ').toLowerCase().includes(fmt(target)));
   await page.screenshot({ path: path.join(OUT, 'bet-slip-phone-keypad.png') });
   await page.locator('.bet-panel .keypad-done').tap();
-  check('Done puts the keypad away', (await page.locator('.bet-panel .keypad').count()) === 0 && (await page.locator('.bet-panel input[type=range]').count()) === 1);
+  check('Done puts the keypad away, back to the presets', (await page.locator('.bet-panel .keypad').count()) === 0 && (await page.locator('.bet-panel .presets').count()) === 1);
   await page.locator('.bet-confirm').tap();
   check('the bet placed is the amount typed', await placed(page, target), `bet ${await ownBet(page)}`);
   check('and the slip closed', (await page.locator('.bet-panel').count()) === 0);
+
+  // Two quick taps on Raise, at one spot: the second lands on cancel.
+  check('another turn with a bet slip came', await slipTurn(page));
+  const before = await ownBet(page);
+  const box = await raiseButton(page).boundingBox();
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForTimeout(120);
+  const opened = (await page.locator('.bet-panel').count()) === 1;
+  await page.touchscreen.tap(at.x, at.y);
+  await page.waitForTimeout(400);
+  check('a double tap on Raise opens the slip and cancels it, and bets nothing', opened && (await page.locator('.bet-panel').count()) === 0 && (await ownBet(page)) === before && (await raiseButton(page).count()) === 1, `bet ${before} → ${await ownBet(page)}`);
   await endNight(page);
   await context.close();
 }
