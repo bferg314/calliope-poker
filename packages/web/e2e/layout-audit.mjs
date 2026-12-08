@@ -407,10 +407,16 @@ for (const variant of VARIANTS) {
       const parts = [['board', '.board .cards'], ['pot', '.middle .pot > .label, .middle .pot .pot-line'], ['own seat', '.own-seat'], ['action bar', '.action-bar']]
         .filter(([, sel]) => over(sel)).map(([n]) => n);
       if (over('.middle .pot .side')) parts.push('pot side line');
+      // How far the slip's top edge reaches into the pot's amount, for the accepted clip below.
+      const amount = document.querySelector('.middle .pot .pot-line .amount');
+      const clip = shown(amount) && hit(s, r(amount)) ? Math.round(r(amount).bottom - s.top) : 0;
+      const labelHit = over('.middle .pot > .label');
       const seats = [...document.querySelectorAll('.table-area .seat-card')].filter((el) => shown(el) && hit(s, r(el)))
         .map((el) => el.querySelector('.name')?.textContent?.trim() || 'open seat');
-      return { layout: document.querySelector('.table-screen')?.getAttribute('data-layout'), parts, seats, saysPot: !!slip.querySelector('.slip-pot') };
+      return { layout: document.querySelector('.table-screen')?.getAttribute('data-layout'), parts, seats, saysPot: !!slip.querySelector('.slip-pot'), clip, labelHit };
     });
+    // The most the slip may clip off the bottom of the pot's amount before that fails.
+    const POT_CLIP_PX = 8;
     const judgeSlip = async (at, keypad) => {
       const c = await slipCovers();
       if (!c) return;
@@ -419,6 +425,13 @@ for (const variant of VARIANTS) {
       for (const part of c.parts) {
         if (part === 'pot side line') { console.log(`  note: ${at} lies over the line under the pot`); continue; }
         if (part === 'pot' && keypad && c.saysPot) continue;
+        // Accepted (Bryan, 2026-12-08): on a short phone at a full table the slip may clip the
+        // bottom of the pot's amount by a few pixels, since the slip says the pot itself.
+        if (part === 'pot' && c.saysPot && !c.labelHit && c.clip > 0 && c.clip <= POT_CLIP_PX) {
+          console.log(`  note: ${at} clips the pot's amount by ${c.clip}px (accepted; the slip says the pot)`);
+          continue;
+        }
+        if (part === 'pot') console.log(`  note: ${at} pot cover: amount clipped ${c.clip}px, label ${c.labelHit ? 'covered' : 'clear'}`);
         fail(at, `the bet slip covers the ${part}`);
       }
     };
