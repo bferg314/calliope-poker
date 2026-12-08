@@ -19,6 +19,8 @@ export interface Services {
   policy: TablePolicy;
   /** Run the limits and the clean-up now, after the policy changed. */
   sweep(): Promise<void>;
+  /** CALLIOPE_TEST_MODE (config.ts): adds the test-only routes. */
+  testMode?: boolean;
 }
 
 declare module 'fastify' {
@@ -315,6 +317,25 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     s.manager.join(rt, user);
     return { ok: true, code };
   });
+
+  // ---- test mode only ----
+
+  if (s.testMode) {
+    /** Deal a table from a seed, so a browser test plays the same every run. Host only, before any bot sits. */
+    app.post('/api/test/rooms/:code/seed', async (request, reply) => {
+      const user = requireUser(request, reply);
+      if (!user) return;
+      const code = roomCodeSchema.parse((request.params as { code: string }).code);
+      const { seed } = z.object({ seed: z.string().min(1).max(200) }).parse(request.body ?? {});
+      try {
+        s.manager.seed(code, user.id, seed);
+      } catch (e) {
+        if (e instanceof RoomError) return fail(reply, e.code === 'no-room' ? 404 : 409, e.code, e.message);
+        throw e;
+      }
+      return { ok: true };
+    });
+  }
 
   // ---- running the server ----
 

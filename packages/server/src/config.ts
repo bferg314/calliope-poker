@@ -26,8 +26,8 @@ export interface Config {
   botWorkers: number;
   /**
    * CALLIOPE_TEST_MODE=1, for browser tests on a throwaway server only: no limit
-   * on new names from one address. Refused
-   * in production and on any address but loopback, so it can never be reached
+   * on new names from one address, and a table's host may deal it from a seed
+   * (POST /api/test/rooms/:code/seed). Refused in production and on any address but loopback, so it can never be reached
    * from outside the machine running the tests.
    */
   testMode: boolean;

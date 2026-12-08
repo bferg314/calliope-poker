@@ -93,11 +93,16 @@ Windows; it falls in an excluded range.
   full matrix once, before a PR, in parallel parts with
   `npm run e2e:layout-shards --workspace @calliope/web` (`e2e/layout-shards.mjs`;
   `SHARDS`, default one fewer than the cores), which merges the parts' findings
-  into one summary. Run it against a throwaway server in test mode (below), so
-  the parts are not refused new names. Results depend on random game state, so
-  run the full matrix twice before trusting a pass.
+  into one summary. Run it against a throwaway server in test mode (below): the
+  parts are not refused new names, and every table is dealt from a seed (`SEED`,
+  default `calliope`), so a run plays the same hands every time and one full
+  pass can be trusted. `SAME_AS=<earlier OUT>/deals.json` checks that a run
+  played as an earlier one. The turn stamp and the between-hands checks still
+  sample the screen in time, so a failure there that does not come back on a
+  rerun is timing, not layout.
 - **Test mode**: `CALLIOPE_TEST_MODE=1` with `HOST=127.0.0.1` lifts the limit on
-  new names from one address, for browser tests on a throwaway server. The
+  new names from one address and lets a table's host deal it from a seed
+  (`docs/protocol.md`), for browser tests on a throwaway server. The
   server refuses to start with it under `NODE_ENV=production` or on any other
   address. Never set it on the compose stack.
 - Rebuild the client before screenshots. Many e2e runs in a row trip the

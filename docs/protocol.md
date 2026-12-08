@@ -120,6 +120,19 @@ Finished rooms are dropped from memory and Redis six hours after they end. A
 socket still open gets the fatal error `no-room`, and the client falls back to
 `GET /api/rooms/:code/report`, which reads Postgres. Room codes are never reused.
 
+### Test mode
+
+With `CALLIOPE_TEST_MODE=1` (refused under `NODE_ENV=production` and on any
+`HOST` but loopback), for browser tests on a throwaway server: `POST
+/api/auth/new` has no limit per address, and `POST /api/test/rooms/:code/seed`
+`{ seed }` deals a table from a seed. Only its host may ask, before any bot sits
+and before the first hand (`409 too-late` or `not-host` otherwise). The room then
+deals its decks, draws its seats and its bots' names and styles, and makes its
+classic bots' decisions from that seed, so it plays the same every run (bot
+timing stays random, which does not change what happens). The seed is runtime
+only: a restart deals the room by chance again. Without test mode the route
+does not exist (404).
+
 ## Websocket `/ws/rooms/:code`
 
 Only members (who have called `join`) can connect. The server sends a full `snapshot` after every change; there are no partial patches. Snapshots are redacted per viewer: the deck is never sent and other players' face-down cards arrive as `null` until they are revealed.

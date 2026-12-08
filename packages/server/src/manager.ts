@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  EngineError, betInput, chooseInput, drawInput, eligibleSeats, fullDeck, listVariants, reduce, shuffle, summaryFor, viewFor,
+  EngineError, betInput, chooseInput, drawInput, eligibleSeats, fullDeck, listVariants, mulberry32, reduce, shuffle, summaryFor, viewFor, type Rng,
   type Action, type BetInput, type HandSummary, type TableEvent, type TableState,
 } from '@calliope/engine';
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
@@ -61,6 +61,13 @@ export interface RoomRuntime {
   version: number;
   /** The one bot decision this room is waiting on from the worker pool, or null. */
   botPending: PendingBot | null;
+  /**
+   * Test mode only (config.ts): the room's own seeded generator, which then deals
+   * its decks, draws its seats and its bots' names and styles, and makes its
+   * classic bots' decisions, so a test table plays the same every run. Runtime
+   * only: a room restored after a restart goes back to chance.
+   */
+  seeded: Rng | null;
 }
 
 /** A bot decision asked of the worker pool. The reply counts only while all of this still holds. */
@@ -92,6 +99,18 @@ export interface ManagerDeps {
 }
 
 const rng = (): number => randomInt(1_000_000) / 1_000_000;
+
+/** A room's integer chance, [0, n): its seed's in test mode, otherwise the crypto one. */
+const intOf = (rt: RoomRuntime): Rng => rt.seeded ?? ((n: number) => randomInt(n));
+/** The same as a float in [0, 1), for bot decisions and names. */
+const floatOf = (rt: RoomRuntime): (() => number) => (rt.seeded ? () => rt.seeded!(1_000_000) / 1_000_000 : rng);
+
+/** A seed string as the 32 bits mulberry32 takes (FNV-1a). */
+function seedBits(seed: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
 
 /** Bots whose decisions cost enough to run in the worker pool. Classic bots stay inline. */
 function offThread(bot: Bot): boolean {
@@ -129,7 +148,7 @@ export class RoomManager {
 
   private runtime(record: RoomRecord): RoomRuntime {
     // Counted as away from the start, so a table nobody ever opens is not kept forever.
-    return { record, clients: new Set(), timer: null, deadline: null, timeouts: {}, cancelled: false, humansAwaySince: Date.now(), reportWrite: null, version: 0, botPending: null };
+    return { record, clients: new Set(), timer: null, deadline: null, timeouts: {}, cancelled: false, humansAwaySince: Date.now(), reportWrite: null, version: 0, botPending: null, seeded: null };
   }
 
   /**
@@ -214,6 +233,22 @@ export class RoomManager {
 
   get(code: string): RoomRuntime | undefined {
     return this.rooms.get(code);
+  }
+
+  /**
+   * Test mode only (the route is not there otherwise): deal this room from a
+   * seed. Its host asks, before the first hand and before any bot sits, so the
+   * whole night follows from the seed.
+   */
+  seed(code: string, userId: string, seed: string): void {
+    const rt = this.rooms.get(code);
+    if (!rt) throw new RoomError('no-room', 'No table with that code');
+    const r = rt.record;
+    if (r.hostId !== userId) throw new RoomError('not-host', 'Only the host can seed a table');
+    if (r.phase !== 'lobby' || Object.values(r.members).some((m) => m.kind === 'bot')) {
+      throw new RoomError('too-late', 'Seed a table before any bot sits and before the first hand');
+    }
+    rt.seeded = mulberry32(seedBits(seed));
   }
 
   join(rt: RoomRuntime, user: { id: string; name: string }): void {
@@ -321,8 +356,8 @@ export class RoomManager {
     if (bot === 'sharp' && !sharpFitsTable(r.settings)) throw new RoomError('bot-unfit', SHARP_UNFIT_MESSAGE);
     const taken = Object.values(r.members).map((m) => m.name);
     const id = `bot:${randomUUID().slice(0, 8)}`;
-    const style = personality ?? BOT_PERSONALITIES[randomInt(BOT_PERSONALITIES.length)]!;
-    r.members[id] = { id, name: pickBotName(taken, rng), kind: 'bot', personality: style, ...(bot === 'sharp' ? { bot } : {}), joinedAt: Date.now() };
+    const style = personality ?? BOT_PERSONALITIES[intOf(rt)(BOT_PERSONALITIES.length)]!;
+    r.members[id] = { id, name: pickBotName(taken, floatOf(rt)), kind: 'bot', personality: style, ...(bot === 'sharp' ? { bot } : {}), joinedAt: Date.now() };
     try {
       this.sit(rt, id, seat);
     } catch (e) {
@@ -352,7 +387,7 @@ export class RoomManager {
     const filled = seats.map((s, i) => (s ? i : -1)).filter((i) => i !== -1);
     const drawn = [...filled];
     for (let i = drawn.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1);
+      const j = intOf(rt)(i + 1);
       [drawn[i], drawn[j]] = [drawn[j]!, drawn[i]!];
     }
     const order = seats.map((_, i) => i);
@@ -708,7 +743,7 @@ export class RoomManager {
     const allowed = r.settings.variantMode.kind === 'dealers-choice' ? r.settings.variantMode.allowed : [r.settings.variantMode.variantId];
     const input = chooseInput(r.table, seat, allowed);
     if (!input) return;
-    this.safeDispatch(rt, { type: 'choose-variant', seat, variantId: decideChoice(this.botFor(rt, seat), input, rng).value });
+    this.safeDispatch(rt, { type: 'choose-variant', seat, variantId: decideChoice(this.botFor(rt, seat), input, floatOf(rt)).value });
   }
 
   private botAct(rt: RoomRuntime, seat: number): void {
@@ -723,7 +758,7 @@ export class RoomManager {
         this.askPool(rt, seat, bot.id, input);
         return;
       }
-      const action = decideBet(bot, input, rng).value;
+      const action = decideBet(bot, input, floatOf(rt)).value;
       this.dispatch(rt, { type: 'action', seat, action });
     } catch (e) {
       this.deps.log(`bot failed in ${r.code}`, e);
@@ -742,14 +777,14 @@ export class RoomManager {
     if (p && p.version === rt.version && p.seat === seat && p.playerId === playerId) return;
     const pending: PendingBot = { token: ++this.botTokens, version: rt.version, kind: 'bet', seat, playerId };
     rt.botPending = pending;
-    this.deps.bots!.run(botId, input, randomInt(0x1_0000_0000)).then(
+    this.deps.bots!.run(botId, input, intOf(rt)(0x1_0000_0000)).then(
       (got) => this.applyPooled(rt, pending, () => got.action),
       (e) => {
         this.deps.log(`bot worker failed in ${r.code}; deciding inline with the classic bot`, e);
         this.applyPooled(rt, pending, () => {
           // The same personality's classic bot, from the table as it stands, which has not changed.
           const style = r.members[playerId]?.personality ?? 'tight';
-          return decideBet(getBot(classicId(style)), betInput(r.table, seat)!, rng).value;
+          return decideBet(getBot(classicId(style)), betInput(r.table, seat)!, floatOf(rt)).value;
         });
       },
     );
@@ -787,7 +822,7 @@ export class RoomManager {
     try {
       const input = drawInput(r.table, seat);
       if (!input) throw new Error('Bot asked to draw out of turn');
-      this.dispatch(rt, { type: 'discard', seat, cards: decideDraw(this.botFor(rt, seat), input, rng).value });
+      this.dispatch(rt, { type: 'discard', seat, cards: decideDraw(this.botFor(rt, seat), input, floatOf(rt)).value });
     } catch (e) {
       this.deps.log(`bot draw failed in ${r.code}`, e);
       this.safeDispatch(rt, { type: 'timeout', seat });
@@ -843,7 +878,7 @@ export class RoomManager {
     if (nightIsUp(r, now)) r.phase = 'final-hand';
     this.applyLevel(rt, now);
     // Both jokers go in every time; the engine takes them out unless jokers are wild.
-    const deck = shuffle(fullDeck(2), (n) => randomInt(n));
+    const deck = shuffle(fullDeck(2), intOf(rt));
     this.safeDispatch(rt, { type: 'start-hand', deck });
   }
 

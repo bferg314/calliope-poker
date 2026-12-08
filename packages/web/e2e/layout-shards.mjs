@@ -1,8 +1,10 @@
 // Runs the layout audit (layout-audit.mjs) in SHARDS parallel parts against one
 // server, then merges what they found into one summary, in the full grid's order.
 // Each part writes its screenshots and log to OUT/shard-N; the merged failures
-// go to OUT/layout-audit.json. Exits 1 if any part found a problem or did not
-// finish. VARIANTS, COUNTS, VIEWPORTS, BASE, EXE and CHANNEL pass through.
+// go to OUT/layout-audit.json, and what each table showed to OUT/deals.json.
+// Exits 1 if any part found a problem or did not finish. VARIANTS, COUNTS,
+// VIEWPORTS, BASE, EXE and CHANNEL pass through. SEED (default "calliope") deals
+// every table from a seed; SAME_AS=an earlier deals.json checks the run against it.
 //
 // Use a throwaway server in test mode (CALLIOPE_TEST_MODE=1, HOST=127.0.0.1;
 // see AGENTS.md), keyless, so parallel parts are not refused new names.
@@ -18,9 +20,12 @@ const OUT = path.resolve(process.env.OUT ?? './layout-shots');
 // One Chromium and its share of the server per part: leave a core to the server.
 const SHARDS = Math.max(1, Number(process.env.SHARDS) || Math.max(1, os.cpus().length - 1));
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+// Every table dealt from a seed (the server must be in test mode), so one run can
+// be trusted and two runs can be compared. SEED= (empty) deals by chance.
+const SEED = process.env.SEED ?? 'calliope';
 
 const started = Date.now();
-log(`layout audit in ${SHARDS} parts`);
+log(`layout audit in ${SHARDS} parts${SEED ? `, dealt from seed "${SEED}"` : ', dealt by chance'}`);
 const parts = Array.from({ length: SHARDS }, (_, k) => {
   const dir = path.join(OUT, `shard-${k}`);
   // A part that dies must not leave an older run's results to be merged.
@@ -28,7 +33,7 @@ const parts = Array.from({ length: SHARDS }, (_, k) => {
   fs.mkdirSync(dir, { recursive: true });
   const logFile = fs.openSync(path.join(dir, 'audit.log'), 'w');
   const child = spawn(process.execPath, [path.join(here, 'layout-audit.mjs')], {
-    env: { ...process.env, SHARDS: String(SHARDS), SHARD: String(k), OUT: dir },
+    env: { ...process.env, SHARDS: String(SHARDS), SHARD: String(k), OUT: dir, SEED },
     stdio: ['ignore', logFile, logFile],
   });
   return new Promise((resolve) => child.on('exit', (code) => {
@@ -59,6 +64,22 @@ const order = (f) => {
 };
 failures.sort((a, b) => order(a) - order(b));
 fs.writeFileSync(path.join(OUT, 'layout-audit.json'), JSON.stringify(failures, null, 2));
+// What every table showed, in the grid's order: two seeded runs should match.
+const deals = done.flatMap(({ dir }) => {
+  const file = path.join(dir, 'deals.json');
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+}).sort((a, b) => a.index - b.index);
+fs.writeFileSync(path.join(OUT, 'deals.json'), JSON.stringify(deals, null, 2));
+// Compare with an earlier run's deals.json: SAME_AS=path/to/deals.json.
+if (process.env.SAME_AS) {
+  const before = JSON.parse(fs.readFileSync(process.env.SAME_AS, 'utf8'));
+  const differ = deals.filter((d) => JSON.stringify(d) !== JSON.stringify(before.find((b) => b.index === d.index)));
+  if (before.length !== deals.length || differ.length) {
+    failures.push(`deals: ${differ.length} of ${deals.length} tables played differently from ${process.env.SAME_AS} (${differ.map((d) => d.table).join(', ')})`);
+  } else {
+    log(`all ${deals.length} tables played as in ${process.env.SAME_AS}`);
+  }
+}
 
 const byProblem = new Map();
 for (const f of failures) {

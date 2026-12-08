@@ -22,7 +22,9 @@
 // Needs the server running with WEB_DIST pointing at packages/web/dist (see README),
 // without a HOST_KEY (or with HOST_KEY set here too).
 //   BASE=http://localhost:3000 OUT=./shots EXE="C:/Program Files/Google/Chrome/Application/chrome.exe" node e2e/layout-audit.mjs
-// CHANNEL picks an installed browser instead of EXE. Narrow the run with
+// SEED=calliope deals every table from a seed, on a server in test mode
+// (CALLIOPE_TEST_MODE=1), so a run is repeatable; deals.json records what each
+// table showed. CHANNEL picks an installed browser instead of EXE. Narrow the run with
 // VARIANTS=holdem,stud7 COUNTS=8 VIEWPORTS=360x640,844x390; VIEWPORTS also takes
 // the presets phones, tablet, desktop and all (VIEWPORTS=phones,1280x800).
 import { chromium } from 'playwright';
@@ -75,6 +77,11 @@ const JOBS = (() => {
   return mine.sort((a, b) => a.index - b.index);
 })();
 const MAIN_SHARD = SHARD === 0;
+// SEED deals every table from `${SEED}:${variant}:${count}` (a server in test mode
+// only), and takes a fixed name, so a run plays the same hands every time.
+const SEED = process.env.SEED || '';
+// What each table showed at the audited street, to tell whether two seeded runs played the same.
+const deals = [];
 const THEMES = ['Felt', 'Paper & ink', 'Midnight', 'Noir', 'Oxblood', 'Lido', 'Royale'];
 
 const browser = await chromium.launch({
@@ -268,6 +275,16 @@ async function openTable(variant, players, checkLobby) {
   await page.getByRole('button', { name: 'Deal a new table' }).click();
   await page.getByRole('button', { name: 'Open the table' }).click();
   await page.waitForSelector('.seat-grid');
+  if (SEED) {
+    // Before any bot sits, so names, seats, deals and the bots' play all follow from it.
+    const code = page.url().split('/r/')[1];
+    const seed = `${SEED}:${variant}:${players}`;
+    const res = await page.evaluate(async ([base, c, s]) => {
+      const r = await fetch(`${base}/api/test/rooms/${c}/seed`, { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ seed: s }) });
+      return `${r.status} ${await r.text()}`;
+    }, [BASE, code, seed]);
+    if (!res.startsWith('200')) throw new Error(`SEED: the server would not seed ${code} (${res}). Is it in test mode (CALLIOPE_TEST_MODE=1)?`);
+  }
   await page.locator('select.select').first().selectOption(variant);
   // Long enough that the table holds still while the audit resizes it.
   await page.getByLabel('seconds to act').fill('180');
@@ -330,6 +347,15 @@ async function playToLateStreet(where, variant) {
  * check or call. Calling everything sometimes calls a bot's all-in and loses,
  * so buy back in when out of chips, or no turn would ever come again.
  */
+/**
+ * Wait for the button just pressed to go, so the move has landed before the next
+ * look: otherwise a second press can land on the next street's button, play a
+ * street more than meant, and a seeded run would stop at another moment.
+ */
+async function gone(sel) {
+  await page.waitForFunction((q) => !document.querySelector(q), sel, { timeout: 3000 }).catch(() => {});
+}
+
 async function actOnce() {
   const rebuy = page.getByRole('button', { name: /^Re-buy [\d,]+ chips$/ });
   if (await rebuy.count()) {
@@ -342,11 +368,13 @@ async function actOnce() {
     const picks = page.locator('.card-pick:not([disabled])');
     if (!(await page.locator('.card-pick.tossed').count())) await picks.first().click().catch(() => {});
     await draw.first().click().catch(() => {});
+    await gone('.draw-buttons .draw-go');
     return true;
   }
   const call = page.locator('.action-bar .btn-ink:not([disabled])');
   if (await call.count()) {
     await call.first().click().catch(() => {});
+    await gone('.action-bar .btn-ink:not([disabled])');
     return true;
   }
   return false;
@@ -375,6 +403,14 @@ await page.getByRole('button', { name: 'Sit down' }).click();
 await page.waitForSelector('.ticket');
 await page.getByRole('button', { name: 'Got it' }).click();
 await unlockIfNeeded();
+if (SEED) {
+  // The same name every run, since a name's width is part of the layout.
+  const res = await page.evaluate(async (base) => (await fetch(`${base}/api/me`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ name: 'Audit Quill' }),
+  })).status, BASE);
+  if (res !== 200) throw new Error(`SEED: could not take a fixed name (HTTP ${res})`);
+  await page.reload();
+}
 await page.waitForSelector('text=Deal a new table');
 for (const vp of MAIN_SHARD ? VIEWPORTS : []) {
   await page.setViewportSize(vp);
@@ -395,6 +431,17 @@ for (const { variant, players, index } of JOBS) {
     await page.setViewportSize(playAt);
     if (!(await playToLateStreet(`${where} @${playAt.tag}`, variant))) fail(where, `never reached a late street on our turn (${await stuckAt(`stuck-${variant}-${players}.png`)})`);
     await page.waitForTimeout(1800); // let the stamp lift
+    deals.push({ table: where, index, ...(await page.evaluate(() => {
+      const labels = (sel) => [...document.querySelectorAll(sel)].map((el) => el.getAttribute('aria-label') ?? '?');
+      return {
+        own: labels('.own-seat .card'),
+        board: labels('.board .card'),
+        // The name's own text, without the dealer button, which can still be on its way in.
+        seats: [...document.querySelectorAll('.table-area .seat-card')].map((el) => el.querySelector('.name > span')?.textContent?.trim() ?? 'open'),
+        pot: document.querySelector('.middle .pot .amount')?.textContent?.trim() ?? '',
+        hand: /hand (\d+)/.exec(document.body.textContent ?? '')?.[1] ?? '?',
+      };
+    })) });
     for (const vp of VIEWPORTS) {
       await page.setViewportSize(vp);
       await page.waitForTimeout(250);
@@ -565,6 +612,7 @@ for (const f of failures) {
   byProblem.get(what).push(where);
 }
 fs.writeFileSync(out('layout-audit.json'), JSON.stringify(failures, null, 2));
+fs.writeFileSync(out('deals.json'), JSON.stringify(deals, null, 2));
 if (failures.length === 0) {
   log('layout audit passed');
 } else {
