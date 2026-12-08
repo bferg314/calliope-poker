@@ -14,11 +14,16 @@ import { pickNext, type Direction } from './padNav.js';
  *   D-pad / left stick   move between controls
  *   A                    press. On a number, slider or list, start changing
  *                        it; A again is done (and Enter, which places a bet)
- *   B                    back: stop changing a value, close the dialog, the
- *                        bet slip or the menu
+ *   B                    back: stop changing a value, close the dialog or
+ *                        the menu. In the bet slip, B closes it in one press
  *   X / Y                fold / bet or raise, as the fold and raise keys do.
- *                        While drawing, Y draws (or throws the card away)
+ *                        In the bet slip Y places the bet. While drawing, Y
+ *                        draws (or throws the card away)
  *   LB / RB              on a number or slider, ten steps down or up
+ *
+ * The bet slip opens with its amount picked up: left and right step it a big
+ * blind, LB and RB ten, and up and down leave it for the keypad, the presets
+ * and the buttons (coming back picks it up again).
  *   Start                the table menu
  *   Right stick          scroll
  *
@@ -53,8 +58,13 @@ function setEditing(el: HTMLElement | null): void {
   el?.setAttribute('data-pad-editing', '');
 }
 
-function isValue(el: Element | null): el is HTMLInputElement | HTMLSelectElement {
-  return el instanceof HTMLSelectElement || (el instanceof HTMLInputElement && (el.type === 'number' || el.type === 'range'));
+/** The bet slip's amount: not a text field (a phone would raise its keyboard), stepped by its own keys. */
+function isSpin(el: Element | null): el is HTMLElement {
+  return el instanceof HTMLElement && el.getAttribute('role') === 'spinbutton';
+}
+
+function isValue(el: Element | null): boolean {
+  return el instanceof HTMLSelectElement || (el instanceof HTMLInputElement && (el.type === 'number' || el.type === 'range')) || isSpin(el);
 }
 
 /** While a controller is in use, the page says so, and focus is drawn boldly. */
@@ -74,6 +84,8 @@ function scope(): ParentNode {
 function candidates(): HTMLElement[] {
   return [...scope().querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
     if (el.closest('[inert], [aria-hidden="true"]')) return false;
+    // Taken out of the tab order on purpose (the bet slip's − and +): out of the D-pad's too.
+    if (el.getAttribute('tabindex') === '-1') return false;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return false;
     return el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : true;
@@ -118,6 +130,10 @@ function key(target: EventTarget, k: string): void {
 /** Left or right on a control that has a value: nudge it. True if it did. */
 function adjust(dir: 1 | -1, steps = 1): boolean {
   const el = document.activeElement;
+  if (isSpin(el)) {
+    key(el, steps >= 10 ? (dir > 0 ? 'PageUp' : 'PageDown') : (dir > 0 ? 'ArrowUp' : 'ArrowDown'));
+    return true;
+  }
   if (el instanceof HTMLInputElement && (el.type === 'number' || el.type === 'range')) {
     for (let i = 0; i < steps; i++) { if (dir > 0) el.stepUp(); else el.stepDown(); }
     fire(el, 'input');
@@ -150,13 +166,28 @@ function press(): void {
 
 /** Y: bet or raise, as the raise key does; while drawing, the draw button. */
 function forward(): void {
+  // In the bet slip, Y places the bet: straight to its button, whatever the raise key is.
+  const confirm = document.querySelector<HTMLButtonElement>('.bet-panel .bet-confirm');
+  if (confirm) {
+    if (!confirm.disabled) { setEditing(null); confirm.click(); }
+    return;
+  }
   const draw = document.querySelector<HTMLButtonElement>('.draw-go:enabled');
   if (draw) draw.click();
   else key(window, currentKeys().raise);
 }
 
 function back(): void {
-  if (editing) { setEditing(null); return; }
+  // The bet slip closes in one press, picked up or not: its amount is picked up as it opens.
+  const cancel = document.querySelector<HTMLButtonElement>('.bet-panel .bet-cancel');
+  if (cancel && document.activeElement?.closest('.bet-panel')) {
+    setEditing(null);
+    cancel.click();
+    return;
+  }
+  // A value still picked up is put down first, unless it has gone from the page (the slip it was in closed).
+  if (editing?.isConnected) { setEditing(null); return; }
+  setEditing(null);
   const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
   if (dialog) {
     // The dialog's own way out: its cancel button, or its only button.
@@ -200,6 +231,12 @@ function repeat(id: string, down: boolean, now: number): boolean {
 }
 
 function onDirection(dir: Direction): void {
+  // The slip's amount steps left and right; up and down leave it, for the keypad, presets and buttons.
+  if (editing && editing === document.activeElement && isSpin(editing) && (dir === 'up' || dir === 'down')) {
+    setEditing(null);
+    move(dir);
+    return;
+  }
   if (editing && editing === document.activeElement) {
     adjust(dir === 'right' || dir === 'up' ? 1 : -1);
     return;
@@ -270,7 +307,7 @@ export function startGamepad(): void {
   // The bet slip opens on its amount: with a pad, it opens ready to change.
   document.addEventListener('focusin', (e) => {
     const el = e.target as Element | null;
-    if (usingPad() && el?.matches('.bet-panel input.num')) setEditing(el as HTMLElement);
+    if (usingPad() && el?.matches('.bet-panel [role=spinbutton]')) setEditing(el as HTMLElement);
     else if (editing && el !== editing) setEditing(null);
   });
   // A mouse or a finger hands the page back; the bold focus goes with it.

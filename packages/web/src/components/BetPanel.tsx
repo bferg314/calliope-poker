@@ -152,8 +152,9 @@ export function BetPanel({ spot, onConfirm, onCancel, confirmRef }: BetPanelProp
     >
       <div className="amount-row">
         <span className="label">{kind === 'bet' ? 'bet' : 'raise to'}</span>
+        {/* − and + are for a finger or a mouse; from a keyboard or a controller the amount steps itself, as a spinbutton's buttons do. */}
         <div className="stepper">
-          <button type="button" className="btn step-down" aria-label="One big blind less" title="One big blind less" disabled={valid && value <= min} {...down}>
+          <button type="button" className="btn step-down" tabIndex={-1} aria-label="One big blind less" title="One big blind less" disabled={valid && value <= min} {...down}>
             <Icon name="minus" />
           </button>
           <div
@@ -186,7 +187,7 @@ export function BetPanel({ spot, onConfirm, onCancel, confirmRef }: BetPanelProp
           >
             <span>{draft === '' ? '' : fmt(value)}</span>
           </div>
-          <button type="button" className="btn step-up" aria-label="One big blind more" title="One big blind more" disabled={valid && value >= max} {...up}>
+          <button type="button" className="btn step-up" tabIndex={-1} aria-label="One big blind more" title="One big blind more" disabled={valid && value >= max} {...up}>
             <Icon name="plus" />
           </button>
           <button
