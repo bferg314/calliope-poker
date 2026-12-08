@@ -17,7 +17,9 @@
 //   - the table does not jump between hands.
 //
 // It also walks the landing page, lobby, profile and night report for overflow
-// and tap targets. Screenshots of everything go to OUT. Exits 1 on any failure.
+// and tap targets, and checks the landing page's art: the right image each side
+// of 560px, fitting the width, with "Open a table" in view (and, on a host-only
+// server, the guest's landing before the audit unlocks). Screenshots of everything go to OUT. Exits 1 on any failure.
 //
 // Needs the server running with WEB_DIST pointing at packages/web/dist (see README),
 // without a HOST_KEY (or with HOST_KEY set here too).
@@ -48,12 +50,12 @@ const VIEWPORT_PRESETS = {
   desktop: ['1280x800', '1440x900', '1920x1080'],
 };
 VIEWPORT_PRESETS.all = ['360x640', '390x844', '412x915', '768x1024', '844x390', '1280x800', '1440x900', '1920x1080'];
-const VIEWPORTS = [...new Set(list(process.env.VIEWPORTS, ['all']).flatMap((v) => VIEWPORT_PRESETS[v] ?? [v]))]
-  .map((s) => {
-    const [width, height] = s.split('x').map(Number);
-    if (!(width > 0 && height > 0)) throw new Error(`VIEWPORTS: "${s}" is neither WIDTHxHEIGHT nor one of ${Object.keys(VIEWPORT_PRESETS).join(', ')}`);
-    return { width, height, tag: s };
-  });
+function viewportOf(s) {
+  const [width, height] = s.split('x').map(Number);
+  if (!(width > 0 && height > 0)) throw new Error(`VIEWPORTS: "${s}" is neither WIDTHxHEIGHT nor one of ${Object.keys(VIEWPORT_PRESETS).join(', ')}`);
+  return { width, height, tag: s };
+}
+const VIEWPORTS = [...new Set(list(process.env.VIEWPORTS, ['all']).flatMap((v) => VIEWPORT_PRESETS[v] ?? [v]))].map(viewportOf);
 // SHARDS and SHARD split the games x table sizes across parallel runs (see
 // e2e/layout-shards.mjs). Each job keeps its place in the full grid, and jobs are
 // dealt out longest first (more seats, and atomic and Cincinnati, take longer),
@@ -258,9 +260,62 @@ async function check(where, { table = false, shot = null } = {}) {
   return problems.length;
 }
 
+/**
+ * The landing page's plate, at the current size: what is wrong with it, if
+ * anything. `main` is the button whose bottom edge must be in view, or null.
+ */
+async function landingArt(main) {
+  try {
+    await page.waitForFunction(() => {
+      const i = document.querySelector('.landing-art img');
+      return !!i && i.complete && i.naturalWidth > 0 && !!i.currentSrc;
+    }, null, { timeout: 10000 });
+  } catch {
+    return ['the landing art did not load'];
+  }
+  // After a resize the browser picks the other image in its own time: give it a moment.
+  await page.waitForFunction(() => {
+    const i = document.querySelector('.landing-art img');
+    return i.complete && i.currentSrc.split('/').pop().startsWith(innerWidth >= 560 ? 'landing-crows-' : 'landing-rook-');
+  }, null, { timeout: 5000 }).catch(() => {});
+  return page.evaluate((mainName) => {
+    const out = [];
+    const img = document.querySelector('.landing-art img');
+    const b = img.getBoundingClientRect();
+    const wide = innerWidth >= 560;
+    const file = img.currentSrc.split('/').pop();
+    if (!file.startsWith(wide ? 'landing-crows-' : 'landing-rook-')) out.push(`the landing art is ${file}, not the ${wide ? 'four crows' : 'rook'}`);
+    if (b.left < 0 || b.right > innerWidth + 0.5) out.push(`the landing art runs off the side (${Math.round(b.left)} to ${Math.round(b.right)} of ${innerWidth})`);
+    if (document.documentElement.scrollWidth > innerWidth) out.push('the landing page scrolls sideways');
+    const ratio = b.width / b.height;
+    const natural = img.naturalWidth / img.naturalHeight;
+    if (Math.abs(ratio - natural) > 0.02) out.push(`the landing art is stretched (${ratio.toFixed(2)}, drawn at ${natural.toFixed(2)})`);
+    if (mainName) {
+      const btn = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === mainName);
+      const r = btn?.getBoundingClientRect();
+      if (!r) out.push(`"${mainName}" is missing`);
+      else if (r.bottom > innerHeight) out.push(`"${mainName}" is below the fold (bottom ${Math.round(r.bottom)} of ${innerHeight})`);
+    }
+    return out;
+  }, main);
+}
+
 async function unlockIfNeeded() {
   const restricted = await page.evaluate(async (b) => (await (await fetch(b + '/api/instance')).json()).restricted, BASE);
   if (!restricted) return;
+  // A guest on a host-only server sees the plate over the explanation, before the
+  // audit unlocks: it must fit, and Join, Solo and Trainer must still be there.
+  if (MAIN_SHARD) {
+    for (const vp of [viewportOf('360x640'), viewportOf('390x664'), viewportOf('1280x800')]) {
+      await page.setViewportSize(vp);
+      const where = `landing art, host-only guest @${vp.tag}`;
+      for (const p of await landingArt(null)) fail(where, p);
+      for (const name of ['Join', 'Solo', 'Trainer']) {
+        if (!(await page.getByRole('button', { name, exact: true }).count())) fail(where, `no ${name} button`);
+      }
+      await page.screenshot({ path: out(`landing-guest-${vp.tag}.png`) });
+    }
+  }
   const key = process.env.HOST_KEY;
   if (!key) throw new Error('This server is host-only. Set HOST_KEY to run the audit.');
   await page.evaluate(async ([b, k]) => fetch(b + '/api/auth/claim-host', {
@@ -415,6 +470,18 @@ await page.waitForSelector('text=Open a table');
 for (const vp of MAIN_SHARD ? VIEWPORTS : []) {
   await page.setViewportSize(vp);
   await check(`landing @${vp.tag}`, { shot: `landing-${vp.tag}.png` });
+}
+// The landing plate: each viewport, plus the short phone 390x664 and both sides of
+// the switch at 560px. The art must have loaded the right image for its side, fit
+// the width, and leave "Open a table" in view on a clean landing.
+if (MAIN_SHARD) {
+  const sizes = [...VIEWPORTS];
+  for (const t of ['390x664', '559x800', '560x800']) if (!sizes.some((v) => v.tag === t)) sizes.push(viewportOf(t));
+  for (const vp of sizes) {
+    await page.setViewportSize(vp);
+    const where = `landing art @${vp.tag}`;
+    for (const p of await landingArt('Open a table')) fail(where, p);
+  }
 }
 
 // ---- Every game at every table size ----

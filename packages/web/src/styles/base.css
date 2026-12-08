@@ -547,6 +547,16 @@ details > summary {
   white-space: nowrap;
 }
 
+/* Off the table, the top bar is the only place a page says who the player is, so
+   the name is never cut short there: a long one wraps onto a second line, at a
+   space if it can. (At the table the menu button keeps to one line.) */
+.topbar .topbar-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+  line-height: 1.2;
+}
+
 /* A ledger too wide for a phone scrolls sideways inside its own box, with the
    names held at the left edge so every row still says whose it is. */
 .ledger-scroll {
@@ -729,10 +739,21 @@ html[data-input='pad'] [data-pad-editing]:focus {
   font-variation-settings: 'opsz' 72;
 }
 
-/* The landing page's eyebrow over the title. */
-.eyebrow {
-  text-align: center;
-  color: var(--accent);
+/* The landing page's plate: Bryan's art, in its own printed border, the page's
+   full width. No frame, filter or radius of ours: it looks the same on every theme. */
+.landing-art,
+.landing-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* On a short screen (a phone on its side) the four crows are scaled down whole,
+   to a third of the height, so "Open a table" stays in view. */
+@media (min-width: 560px) {
+  .landing-art {
+    max-width: calc(34dvh * 1056 / 541);
+    margin-inline: auto;
+  }
 }
 
 /* Solo and Trainer: two equal buttons, one click each, each a title over a line

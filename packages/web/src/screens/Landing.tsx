@@ -18,6 +18,40 @@ const PLAY_ALONE: { mode: PracticeMode; title: string; line: (game: string) => s
 ];
 const PLAY_ALONE_GAME = "Hold'em";
 
+const art = (file: string): string => `${import.meta.env.BASE_URL}art/${file}`;
+
+/**
+ * Bryan's plate of Calliope at cards with crows, in place of a title. Under
+ * 560px, where the page is a phone's width, Calliope and one rook (3:2); from
+ * 560px, where the page is 528px wide, Calliope and four crows (about 1.95:1),
+ * whose detail is lost on a phone. Each keeps its own border and proportions.
+ */
+function LandingArt(): JSX.Element {
+  return (
+    <picture className="landing-art">
+      <source
+        media="(min-width: 560px)"
+        srcSet={`${art('landing-crows-528.webp')} 528w, ${art('landing-crows-1056.webp')} 1056w`}
+        sizes="528px"
+        width={1056}
+        height={541}
+      />
+      <img
+        src={art('landing-rook-656.webp')}
+        srcSet={`${art('landing-rook-328.webp')} 328w, ${art('landing-rook-656.webp')} 656w, ${art('landing-rook-1056.webp')} 1056w`}
+        sizes="calc(100vw - 32px)"
+        width={1056}
+        height={704}
+        alt="Calliope plays cards with crows in a moonlit birch wood."
+        loading="eager"
+        decoding="async"
+        // Above the fold, so it comes first. React 18 knows no fetchPriority prop; the attribute passes through.
+        {...{ fetchpriority: 'high' }}
+      />
+    </picture>
+  );
+}
+
 /** "4 hours", "90 minutes", "1 hour 30 minutes". */
 function fmtMinutes(m: number): string {
   const h = Math.floor(m / 60);
@@ -146,16 +180,8 @@ export function Landing(): JSX.Element {
       <TopBar />
       <ResumeBanner />
       <div className="stack" style={{ flex: 1, justifyContent: 'center', padding: 'var(--s-6) 0' }}>
-        <div className="eyebrow smallcaps">Private tables for friends</div>
-        <h1 className="display" style={{ textAlign: 'center' }}>Calliope Poker</h1>
-        <p className="muted" style={{ textAlign: 'center' }}>
-          {canOpenTables && 'Open a table and send your friends the code. '}
-          {user && (
-            <>
-              You're playing as <strong>{user.name}</strong>.
-            </>
-          )}
-        </p>
+        <h1 className="sr-only">Calliope Poker</h1>
+        <LandingArt />
         <hr className="rule-double" />
         {creating ? (
           <div className="stack">
