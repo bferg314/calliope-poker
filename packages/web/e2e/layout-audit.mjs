@@ -377,7 +377,8 @@ for (const variant of VARIANTS) {
     // On a phone upright (also at the heights Safari leaves an iPhone with its
     // bars showing) it covers neither the board, the pot nor your own seat; with
     // the keypad out on a short phone it may lie over the pot, as it says the
-    // pot itself. Seats it lies over are reported, not failed. On its side too.
+    // pot itself. Seats it lies over, and the line under the pot ("140 on the
+    // table"), are reported, not failed. On its side too.
     const raise = page.locator('.action-bar .btn-red:not([disabled])[aria-expanded]');
     const iphones = [{ width: 390, height: 664, tag: '390x664' }, { width: 430, height: 746, tag: '430x746' }, { width: 390, height: 844, tag: '390x844' }];
     const slipViews = [phone, ...iphones.filter((v) => !VIEWPORTS.some((w) => w.tag === v.tag)), ...VIEWPORTS.filter((v) => v.tag === '390x844'), VIEWPORTS.find((v) => v.width > v.height && v.height < 520)].filter(Boolean);
@@ -388,8 +389,11 @@ for (const variant of VARIANTS) {
       const slip = document.querySelector('.bet-panel');
       if (!slip) return null;
       const s = r(slip);
-      const parts = [['board', '.board .cards'], ['pot', '.middle .pot'], ['own seat', '.own-seat'], ['action bar', '.action-bar']]
-        .filter(([, sel]) => shown(document.querySelector(sel)) && hit(s, r(document.querySelector(sel)))).map(([n]) => n);
+      // The pot is its label and amount; the line under it ("140 on the table") is reported, not failed.
+      const over = (sel) => [...document.querySelectorAll(sel)].some((el) => shown(el) && hit(s, r(el)));
+      const parts = [['board', '.board .cards'], ['pot', '.middle .pot > .label, .middle .pot .pot-line'], ['own seat', '.own-seat'], ['action bar', '.action-bar']]
+        .filter(([, sel]) => over(sel)).map(([n]) => n);
+      if (over('.middle .pot .side')) parts.push('pot side line');
       const seats = [...document.querySelectorAll('.table-area .seat-card')].filter((el) => shown(el) && hit(s, r(el)))
         .map((el) => el.querySelector('.name')?.textContent?.trim() || 'open seat');
       return { layout: document.querySelector('.table-screen')?.getAttribute('data-layout'), parts, seats, saysPot: !!slip.querySelector('.slip-pot') };
@@ -400,6 +404,7 @@ for (const variant of VARIANTS) {
       if (c.seats.length) console.log(`  note: ${at} lies over ${c.seats.join(', ')}`);
       if (c.layout !== 'phone') return;
       for (const part of c.parts) {
+        if (part === 'pot side line') { console.log(`  note: ${at} lies over the line under the pot`); continue; }
         if (part === 'pot' && keypad && c.saysPot) continue;
         fail(at, `the bet slip covers the ${part}`);
       }
