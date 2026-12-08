@@ -31,7 +31,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401'
 await page.goto(BASE + '/');
 await page.getByRole('button', { name: 'Sit down' }).click();
 await page.getByRole('button', { name: 'Got it' }).click();
-await page.getByRole('button', { name: 'Deal a new table' }).click();
+await page.getByRole('button', { name: 'Open a table' }).click();
 await page.getByRole('button', { name: 'Open the table' }).click();
 await page.waitForURL(/\/r\/[A-Z0-9]+/);
 const room = page.url();

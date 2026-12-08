@@ -1,5 +1,5 @@
 // Checks the two practice entries on the landing page, solo and trainer:
-//   1. "Play solo" is one click into a dealing hold'em table against five bots,
+//   1. "Solo" is one click into a dealing hold'em table against five bots,
 //      with nothing to share (no invite, no join link on the code)
 //   2. a double click lands on one table, not two
 //   3. someone else opening the table's address is told there is no such table,
@@ -36,7 +36,7 @@ async function newPlayer(viewport = { width: 1280, height: 860 }) {
   await page.getByRole('button', { name: 'Sit down' }).click();
   await page.waitForSelector('.ticket');
   await page.getByRole('button', { name: 'Got it' }).click();
-  await page.getByRole('button', { name: 'Play solo' }).waitFor();
+  await page.getByRole('button', { name: 'Solo', exact: true }).waitFor();
   return { context, page };
 }
 
@@ -51,9 +51,18 @@ async function endNight(page) {
 
 // ---- 1. play solo ----
 const { page } = await newPlayer();
-check('the landing page offers Play solo and Trainer', (await page.getByRole('button', { name: 'Trainer', exact: true }).count()) === 1);
+check('the landing page offers Solo and Trainer', (await page.getByRole('button', { name: 'Trainer', exact: true }).count()) === 1);
+{
+  // Each named by its title alone, with the line about its game as the description.
+  const described = await page.evaluate(() => [...document.querySelectorAll('.play-alone-btn')].map((b) => {
+    const line = document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+    const name = document.getElementById(b.getAttribute('aria-labelledby') ?? '')?.textContent ?? '';
+    return `${name}: ${line}`;
+  }));
+  check('each says what it deals', described.join(' | ') === "Solo: Hold'em against five bots. | Trainer: Hold'em, with notes on every decision.", described.join(' | '));
+}
 await page.screenshot({ path: path.join(OUT, 'practice-landing.png') });
-await page.getByRole('button', { name: 'Play solo' }).click();
+await page.getByRole('button', { name: 'Solo', exact: true }).click();
 await page.waitForSelector('.table-screen');
 const solo = codeOf(page);
 log('solo table', solo);
@@ -71,7 +80,7 @@ await page.screenshot({ path: path.join(OUT, 'practice-solo.png') });
 // ---- 2. a double click ----
 {
   const { context, page: p2 } = await newPlayer();
-  await p2.getByRole('button', { name: 'Play solo' }).dblclick();
+  await p2.getByRole('button', { name: 'Solo', exact: true }).dblclick();
   await p2.waitForSelector('.table-screen');
   const rooms = await p2.evaluate(async () => (await (await fetch('/api/me/rooms')).json()).rooms);
   check('a double click opens one table', rooms.length === 1, `${rooms.length} open`);

@@ -272,7 +272,7 @@ async function unlockIfNeeded() {
 async function openTable(variant, players, checkLobby) {
   await page.setViewportSize({ width: 400, height: 780 });
   await page.goto(BASE + '/');
-  await page.getByRole('button', { name: 'Deal a new table' }).click();
+  await page.getByRole('button', { name: 'Open a table' }).click();
   await page.getByRole('button', { name: 'Open the table' }).click();
   await page.waitForSelector('.seat-grid');
   if (SEED) {
@@ -411,7 +411,7 @@ if (SEED) {
   if (res !== 200) throw new Error(`SEED: could not take a fixed name (HTTP ${res})`);
   await page.reload();
 }
-await page.waitForSelector('text=Deal a new table');
+await page.waitForSelector('text=Open a table');
 for (const vp of MAIN_SHARD ? VIEWPORTS : []) {
   await page.setViewportSize(vp);
   await check(`landing @${vp.tag}`, { shot: `landing-${vp.tag}.png` });

@@ -62,12 +62,12 @@ await page.goto(BASE + '/');
 await page.getByRole('button', { name: 'Sit down' }).click();
 await page.waitForSelector('.ticket');
 await page.getByRole('button', { name: 'Got it' }).click();
-await page.waitForSelector('text=Deal a new table', { timeout: 10000 });
+await page.waitForSelector('text=Open a table', { timeout: 10000 });
 
 /** Open a table locked to one game, seat two calling bots and deal. */
 async function openTable(variantId) {
   await page.goto(BASE + '/');
-  await page.getByRole('button', { name: 'Deal a new table' }).click();
+  await page.getByRole('button', { name: 'Open a table' }).click();
   await page.getByRole('button', { name: 'Open the table' }).click();
   await page.waitForSelector('.seat-grid');
   await page.locator('select.select').first().selectOption(variantId);

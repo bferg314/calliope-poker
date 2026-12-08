@@ -371,9 +371,15 @@ The most important component. Three primary controls, always in the same order, 
 
 ### Landing
 
-Title "Calliope Poker" at `--t-display` with a printed ornament above it. Two actions: "Deal a new table" and "Join with a code" (six-character input, uppercase, auto-advances). Below, a single line of `--t-small`: "Rooms are private. No accounts, just a name for the evening."
+Top to bottom, in a plain voice:
 
-Under "Deal a new table" sit **Play solo** and **Trainer**, two equal outline buttons on one line, with one micro line under them: "Hold'em against five bots, just you. The trainer adds a coach for every decision." Each is one click to a table already dealing; there is no form. "Deal a new table" stays the single red action, because a night with friends is what the app is for. On a server where only its hosts open tables, the practice buttons still show under the note that says so: anyone with a name may practise.
+- An eyebrow in small caps, `--accent`: "Private tables for friends".
+- Title "Calliope Poker" at `--t-display`.
+- One line under it: "Open a table and send your friends the code. You're playing as **beaker**." The first sentence shows only to someone who may open tables; a guest on a host-only server keeps the panel that explains who opens tables, with "I help run this server".
+- **Open a table**, the single red action, because a session with friends is what the app is for. Its form (name, password, template) opens in place.
+- Join, straight under it: label "Got a code from someone?", the six-character code field (uppercase) and Join. Join stays usable when tables cannot be opened here, when the public tables are all in use, and while the key panel is open.
+- A ruled "Or play by yourself", then **Solo** and **Trainer**, two equal outline buttons side by side, each a title in the display face over one `--t-small` line about the game it deals ("Hold'em against five bots.", "Hold'em, with notes on every decision."). Each is one click to a table already dealing, for everyone with a name, host-only servers included. They are the way into playing alone: when they deal games beyond Hold'em, the line follows the game chosen. Each button's accessible name is its title alone; the line is its description.
+- A folio in display italic: "Fourteen games, from Hold'em to Badugi, or dealer's choice."
 
 At a practice table the room code in the top bar is replaced by a plain small caps "solo" or "trainer", and the menu has no "Invite someone": there is nobody to share it with.
 

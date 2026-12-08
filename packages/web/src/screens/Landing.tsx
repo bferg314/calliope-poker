@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { fromTemplateSettings, type PracticeMode, type VariantInfo } from '@calliope/shared';
 import { api, ApiError } from '../api.js';
 import { ResumeBanner } from '../components/ResumeBanner.js';
@@ -6,6 +6,17 @@ import { TopBar } from '../components/TopBar.js';
 import { useRouter } from '../router.js';
 import { useSession } from '../session.js';
 import { lastTemplateId, setLastTemplateId, templateSummary, useTemplates } from '../templates.js';
+
+/**
+ * Playing by yourself: each way in has a title and a line about the game it
+ * deals. Hold'em is the only game either deals today; when they deal others,
+ * the line follows the game chosen, and the buttons stay the way in.
+ */
+const PLAY_ALONE: { mode: PracticeMode; title: string; line: (game: string) => string }[] = [
+  { mode: 'solo', title: 'Solo', line: (game) => `${game} against five bots.` },
+  { mode: 'trainer', title: 'Trainer', line: (game) => `${game}, with notes on every decision.` },
+];
+const PLAY_ALONE_GAME = "Hold'em";
 
 /** "4 hours", "90 minutes", "1 hour 30 minutes". */
 function fmtMinutes(m: number): string {
@@ -31,6 +42,7 @@ export function Landing(): JSX.Element {
   const templates = useTemplates(creating);
   const [variants, setVariants] = useState<VariantInfo[] | null>(null);
   const [templateId, setTemplateId] = useState<string>(() => lastTemplateId() ?? '');
+  const ids = useId();
 
   // A template needs the games on offer to be read, so fetch them only once there are templates.
   const hasTemplates = !!templates.list?.length;
@@ -99,15 +111,27 @@ export function Landing(): JSX.Element {
   };
 
   const practiceBlock = (
-    <div className="practice stack">
-      <div className="row practice-buttons">
-        <button className="btn" disabled={busy} onClick={() => void practice('solo')}>Play solo</button>
-        <button className="btn" disabled={busy} onClick={() => void practice('trainer')}>Trainer</button>
+    <div className="stack play-alone">
+      <div className="ornament">
+        <span className="micro">Or play by yourself</span>
       </div>
-      <p className="micro" style={{ margin: 0, textAlign: 'center' }}>
-        Hold'em against five bots, just you. The trainer adds a coach for every decision.
-      </p>
-      {error && !claiming && <div className="error">{error}</div>}
+      <div className="play-alone-buttons">
+        {PLAY_ALONE.map((p) => (
+          <button
+            key={p.mode}
+            type="button"
+            className="btn play-alone-btn"
+            disabled={busy}
+            aria-labelledby={`${ids}-${p.mode}-title`}
+            aria-describedby={`${ids}-${p.mode}-line`}
+            onClick={() => void practice(p.mode)}
+          >
+            <span className="play-alone-title" id={`${ids}-${p.mode}-title`}>{p.title}</span>
+            <span className="play-alone-line" id={`${ids}-${p.mode}-line`}>{p.line(PLAY_ALONE_GAME)}</span>
+          </button>
+        ))}
+      </div>
+      {error && !claiming && !creating && <div className="error">{error}</div>}
     </div>
   );
 
@@ -122,22 +146,20 @@ export function Landing(): JSX.Element {
       <TopBar />
       <ResumeBanner />
       <div className="stack" style={{ flex: 1, justifyContent: 'center', padding: 'var(--s-6) 0' }}>
-        <div className="ornament">
-          <span className="italic">est. tonight</span>
-        </div>
+        <div className="eyebrow smallcaps">Private tables for friends</div>
         <h1 className="display" style={{ textAlign: 'center' }}>Calliope Poker</h1>
         <p className="muted" style={{ textAlign: 'center' }}>
-          Rooms are private. No accounts, just a name for the evening.
+          {canOpenTables && 'Open a table and send your friends the code. '}
           {user && (
             <>
-              {' '}You're <strong>{user.name}</strong>.
+              You're playing as <strong>{user.name}</strong>.
             </>
           )}
         </p>
         <hr className="rule-double" />
         {creating ? (
           <div className="stack">
-            <h2>Deal a new table</h2>
+            <h2>Open a table</h2>
             <div className="field">
               <span className="label">table name (optional)</span>
               <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${user?.name ?? 'Someone'}'s table`} maxLength={24} />
@@ -198,7 +220,7 @@ export function Landing(): JSX.Element {
               <>
                 {unlocked && <p className="micro" style={{ margin: 0, textAlign: 'center' }}>{unlocked}</p>}
                 <button className="btn btn-red" style={{ minHeight: 56 }} disabled={full} onClick={() => setCreating(true)}>
-                  Deal a new table
+                  Open a table
                 </button>
                 {limited && limited.maxTables !== null && (
                   <p className="micro" style={{ margin: 0, textAlign: 'center' }}>
@@ -207,7 +229,6 @@ export function Landing(): JSX.Element {
                       : `${limited.inUse} of ${limited.maxTables} public ${limited.maxTables === 1 ? 'table' : 'tables'} in use.`}
                   </p>
                 )}
-                {practiceBlock}
               </>
             ) : (
               <div className="panel stack">
@@ -220,12 +241,8 @@ export function Landing(): JSX.Element {
                 </button>
               </div>
             )}
-            {!claiming && !canOpenTables && practiceBlock}
-            <div className="ornament">
-              <span className="micro">{canOpenTables ? 'or' : 'join a table'}</span>
-            </div>
             <div className="field">
-              <span className="label">join with a code</span>
+              <span className="label" id={`${ids}-join`}>Got a code from someone?</span>
               <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <input
                   className="input code-input"
@@ -238,10 +255,12 @@ export function Landing(): JSX.Element {
                   autoCorrect="off"
                   spellCheck={false}
                   aria-label="Room code"
+                  aria-describedby={`${ids}-join`}
                 />
                 <button className="btn btn-ink" onClick={join} disabled={code.length < 4}>Join</button>
               </div>
             </div>
+            {practiceBlock}
           </div>
         )}
       </div>
@@ -257,7 +276,7 @@ export function Landing(): JSX.Element {
         </p>
       )}
       <p className="folio" style={{ textAlign: 'center' }}>
-        Hold'em · Omaha · Pineapple · Seven-card stud · Five-card stud · Five-card draw · Three-card poker · Three-card draw · Blind man's bluff · Wild cards · Dealer's choice
+        Fourteen games, from Hold'em to Badugi, or dealer's choice.
       </p>
     </div>
   );

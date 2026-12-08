@@ -124,8 +124,8 @@ await p.waitForTimeout(200);
 log('greeting:', await p.locator('.pad-toast').textContent().catch(() => '(none)'));
 
 await step('sit down', async () => { await reach(/^Sit down/); await tap('A'); await p.waitForSelector('.ticket'); });
-await step('keep the ticket', async () => { await reach(/Got it/); await tap('A'); await p.waitForSelector('text=Deal a new table'); });
-await step('deal a new table', async () => { await reach(/Deal a new table/); await tap('A'); });
+await step('keep the ticket', async () => { await reach(/Got it/); await tap('A'); await p.waitForSelector('text=Open a table'); });
+await step('deal a new table', async () => { await reach(/Open a table/); await tap('A'); });
 await step('open it', async () => { await reach(/Open the table/); await tap('A'); await p.waitForSelector('.seat-grid'); });
 await step('jokers wild, with the D-pad on the list', async () => {
   await reach(/No wild cards|wild/i);

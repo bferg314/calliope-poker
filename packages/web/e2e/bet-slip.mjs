@@ -35,7 +35,7 @@ async function soloTable(viewport, touch) {
   await page.goto(BASE + '/');
   await page.getByRole('button', { name: 'Sit down' }).click();
   await page.getByRole('button', { name: 'Got it' }).click();
-  await page.getByRole('button', { name: 'Play solo' }).click();
+  await page.getByRole('button', { name: 'Solo', exact: true }).click();
   await page.waitForSelector('.table-screen');
   return { context, page };
 }

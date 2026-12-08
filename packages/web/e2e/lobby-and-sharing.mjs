@@ -34,7 +34,7 @@ async function identify(p) {
 
 async function openTable(p) {
   await p.goto(BASE + '/');
-  await p.getByRole('button', { name: 'Deal a new table' }).click();
+  await p.getByRole('button', { name: 'Open a table' }).click();
   await p.getByRole('button', { name: 'Open the table' }).click();
   await p.waitForSelector('.seat-grid');
   return p.url().split('/r/')[1];

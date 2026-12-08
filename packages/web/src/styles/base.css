@@ -729,17 +729,52 @@ html[data-input='pad'] [data-pad-editing]:focus {
   font-variation-settings: 'opsz' 72;
 }
 
-/* Play solo and Trainer: two equal buttons under the deal button, one click each. */
-.practice {
+/* The landing page's eyebrow over the title. */
+.eyebrow {
+  text-align: center;
+  color: var(--accent);
+}
+
+/* Solo and Trainer: two equal buttons, one click each, each a title over a line
+   about the game it deals (the way into playing alone, whatever the game). */
+.play-alone {
+  gap: var(--s-3);
+}
+
+.play-alone-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--s-2);
 }
 
-.practice-buttons {
-  flex-wrap: nowrap;
+.play-alone-btn {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--s-1);
+  min-height: var(--hit);
+  padding: var(--s-3);
+  text-align: left;
+  white-space: normal;
 }
 
-.practice-buttons .btn {
-  flex: 1 1 0;
+.play-alone-title {
+  font-family: var(--font-display);
+  font-size: var(--t-h3);
+  font-variant-caps: normal;
+  letter-spacing: 0;
+}
+
+.play-alone-line {
+  font-size: var(--t-small);
+  font-variant-caps: normal;
+  letter-spacing: 0;
+  color: var(--ink-2);
+  line-height: 1.3;
+}
+
+.play-alone-btn:disabled .play-alone-line {
+  color: inherit;
 }
 
 .code-input {
