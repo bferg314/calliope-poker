@@ -23,7 +23,8 @@
 // without a HOST_KEY (or with HOST_KEY set here too).
 //   BASE=http://localhost:3000 OUT=./shots EXE="C:/Program Files/Google/Chrome/Application/chrome.exe" node e2e/layout-audit.mjs
 // CHANNEL picks an installed browser instead of EXE. Narrow the run with
-// VARIANTS=holdem,stud7 COUNTS=8 VIEWPORTS=360x640,844x390.
+// VARIANTS=holdem,stud7 COUNTS=8 VIEWPORTS=360x640,844x390; VIEWPORTS also takes
+// the presets phones, tablet, desktop and all (VIEWPORTS=phones,1280x800).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,8 +39,19 @@ const list = (v, d) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : 
 const MAX_PLAYERS = { holdem: 8, omaha: 8, pineapple: 8, atomic: 8, cincinnati: 8, stud5: 8, stud7: 8, razz: 8, draw5: 6, draw27: 6, badugi: 6, three: 8, draw3: 8, bluff: 8 };
 const VARIANTS = list(process.env.VARIANTS, ['holdem', 'omaha', 'pineapple', 'atomic', 'cincinnati', 'stud5', 'stud7', 'razz', 'draw5', 'draw27', 'badugi', 'three', 'draw3', 'bluff']);
 const COUNTS = list(process.env.COUNTS, ['3', '6', '8']).map(Number);
-const VIEWPORTS = list(process.env.VIEWPORTS, ['360x640', '390x844', '412x915', '768x1024', '844x390', '1280x800', '1440x900', '1920x1080'])
-  .map((s) => { const [width, height] = s.split('x').map(Number); return { width, height, tag: s }; });
+// VIEWPORTS takes sizes and presets, mixed: `phones`, `tablet`, `desktop`, `all`.
+const VIEWPORT_PRESETS = {
+  phones: ['360x640', '390x844', '412x915', '844x390'],
+  tablet: ['768x1024'],
+  desktop: ['1280x800', '1440x900', '1920x1080'],
+};
+VIEWPORT_PRESETS.all = ['360x640', '390x844', '412x915', '768x1024', '844x390', '1280x800', '1440x900', '1920x1080'];
+const VIEWPORTS = [...new Set(list(process.env.VIEWPORTS, ['all']).flatMap((v) => VIEWPORT_PRESETS[v] ?? [v]))]
+  .map((s) => {
+    const [width, height] = s.split('x').map(Number);
+    if (!(width > 0 && height > 0)) throw new Error(`VIEWPORTS: "${s}" is neither WIDTHxHEIGHT nor one of ${Object.keys(VIEWPORT_PRESETS).join(', ')}`);
+    return { width, height, tag: s };
+  });
 const THEMES = ['Felt', 'Paper & ink', 'Midnight', 'Noir', 'Oxblood', 'Lido', 'Royale'];
 
 const browser = await chromium.launch({
@@ -381,7 +393,8 @@ for (const variant of VARIANTS) {
     // table"), are reported, not failed. On its side too.
     const raise = page.locator('.action-bar .btn-red:not([disabled])[aria-expanded]');
     const iphones = [{ width: 390, height: 664, tag: '390x664' }, { width: 430, height: 746, tag: '430x746' }, { width: 390, height: 844, tag: '390x844' }];
-    const slipViews = [phone, ...iphones.filter((v) => !VIEWPORTS.some((w) => w.tag === v.tag)), ...VIEWPORTS.filter((v) => v.tag === '390x844'), VIEWPORTS.find((v) => v.width > v.height && v.height < 520)].filter(Boolean);
+    const phoneRun = VIEWPORTS.some((v) => v.width < 500);
+    const slipViews = !phoneRun ? [] : [phone, ...iphones.filter((v) => !VIEWPORTS.some((w) => w.tag === v.tag)), ...VIEWPORTS.filter((v) => v.tag === '390x844'), VIEWPORTS.find((v) => v.width > v.height && v.height < 520)].filter(Boolean);
     const slipCovers = () => page.evaluate(() => {
       const r = (el) => el.getBoundingClientRect();
       const shown = (el) => !!el && r(el).height > 0 && r(el).width > 0;

@@ -85,9 +85,13 @@ Windows; it falls in an excluded range.
   `decks`, `controller`, `layout`, `templates`, `sharp-bots`, `practice`, `bet-slip`). They take `BASE` (server URL), `OUT`
   (screenshot folder) and sometimes `SECONDS`.
 - **Layout audit** (`e2e/layout-audit.mjs`) checks every game x table size x
-  8 viewports, about 15 minutes. Narrow it with `VARIANTS`, `COUNTS` and
-  `VIEWPORTS`. Results depend on random game state, so run the full matrix
-  twice before trusting a pass.
+  8 viewports, about 25 minutes. While working, run only the views a change
+  touches: `VARIANTS` (`holdem,stud7`), `COUNTS` (`6,8`) and `VIEWPORTS`, which
+  takes sizes and the presets `phones`, `tablet`, `desktop` and `all`, mixed
+  (`VIEWPORTS=phones,1280x800`). A change to the bet slip on a phone is
+  `VARIANTS=holdem,omaha COUNTS=6,8 VIEWPORTS=phones`, a few minutes. Run the
+  full matrix once, before a PR. Results depend on random game state, so run the
+  full matrix twice before trusting a pass.
 - Rebuild the client before screenshots. Many e2e runs in a row trip the
   server's "too many new names" limit; restart the dev server to clear it.
 - Practice tables count against a quota per address (eight by default), and
