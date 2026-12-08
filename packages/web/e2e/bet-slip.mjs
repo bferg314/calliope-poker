@@ -42,8 +42,8 @@ async function soloTable(viewport, touch) {
 
 async function endNight(page) {
   await page.locator('.menu-wrap > button').click();
-  await page.locator('.menu').getByRole('button', { name: 'End the night' }).click();
-  await page.locator('dialog').getByRole('button', { name: 'End the night' }).click();
+  await page.locator('.menu').getByRole('button', { name: 'End the session' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'End the session' }).click();
 }
 
 const raiseButton = (page) => page.locator('.action-bar .btn-red[aria-expanded]:not([disabled])');

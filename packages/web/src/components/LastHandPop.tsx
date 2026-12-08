@@ -1,5 +1,5 @@
 /**
- * "Last hand of the night", set across the middle of the felt for a few seconds
+ * "Last hand", set across the middle of the felt for a few seconds
  * when the table goes into its final hand, then gone. The strip above the table
  * keeps saying so for the rest of the hand; this is the moment it starts.
  *
@@ -12,9 +12,9 @@ export function LastHandPop(): JSX.Element {
   return (
     <div className="last-hand-pop" aria-hidden="true">
       <div className="plate">
-        <span className="kicker smallcaps">the night is up</span>
+        <span className="kicker smallcaps">last hand</span>
         <strong>Last hand</strong>
-        <span className="hint">Play it out, then the night report.</span>
+        <span className="hint">Play it out, then the results.</span>
       </div>
     </div>
   );

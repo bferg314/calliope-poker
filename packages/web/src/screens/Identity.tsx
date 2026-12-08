@@ -5,7 +5,7 @@ import { useSession } from '../session.js';
 import { Icon } from '../components/Icon.js';
 
 /**
- * First visit: a name for the evening and the five-word ticket.
+ * First visit: a name and the five-word ticket.
  * Also shown after a phrase change so the new words are seen once.
  */
 export function Identity(): JSX.Element {
@@ -33,9 +33,6 @@ export function Identity(): JSX.Element {
   if (user && freshPhrase) {
     return (
       <div className="page page-narrow stack" style={{ justifyContent: 'center' }}>
-        <div className="ornament">
-          <span className="italic">tonight</span>
-        </div>
         <h1 style={{ textAlign: 'center' }}>
           You're{' '}
           {editingName ? (
@@ -124,8 +121,8 @@ export function Identity(): JSX.Element {
         </>
       ) : (
         <>
-          <h1>A name for the evening</h1>
-          <p className="muted">No accounts. We'll give you a name and a five-word ticket that gets your history back another night.</p>
+          <h1>Choose a name</h1>
+          <p className="muted">You get a name and five words that bring your history back next time.</p>
           <div className="field">
             <span className="label">name (optional)</span>
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Leave blank and we'll pick one" maxLength={24} />

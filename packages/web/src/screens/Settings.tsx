@@ -152,7 +152,7 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
   const rebuysLine = !draft.rebuys.allowed
     ? 'no re-buys'
     : `${draft.rebuys.maxCount === null ? 'any number' : `up to ${draft.rebuys.maxCount}`}${draft.rebuys.untilMinutes === null ? '' : ` in the first ${draft.rebuys.untilMinutes} min`}`;
-  const levelsLine = levels.kind === 'off' ? 'the same all night' : levels.kind === 'time' ? `up every ${levels.everyMinutes} min` : `up every ${levels.everyHands} hands`;
+  const levelsLine = levels.kind === 'off' ? 'fixed' : levels.kind === 'time' ? `up every ${levels.everyMinutes} min` : `up every ${levels.everyHands} hands`;
   const endWhen = draft.end.kind === 'time' ? `after ${draft.end.minutes} minutes`
     : draft.end.kind === 'at' ? `at ${clockTime(draft.end.at)}`
     : 'last one standing';
@@ -173,7 +173,7 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
           <div className="row">
             <label className="check">
               <input type="radio" name="mode" disabled={ro} checked={!dc} onChange={() => set('variantMode', { kind: 'locked', variantId: allowed[0] ?? 'holdem' })} />
-              One game all night
+              Same game every hand
             </label>
             <label className="check">
               <input type="radio" name="mode" disabled={ro} checked={dc} onChange={() => set('variantMode', { kind: 'dealers-choice', allowed: allowed.length ? allowed : ['holdem'] })} />
@@ -281,7 +281,7 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
               </label>
               <label className="field">
                 <span className="label">only in the first (minutes)</span>
-                <input className="input num" type="number" min={1} disabled={ro} value={draft.rebuys.untilMinutes ?? ''} placeholder="all night" onChange={(e) => set('rebuys', { ...draft.rebuys, untilMinutes: e.target.value === '' ? null : Number(e.target.value) })} />
+                <input className="input num" type="number" min={1} disabled={ro} value={draft.rebuys.untilMinutes ?? ''} placeholder="until the end" onChange={(e) => set('rebuys', { ...draft.rebuys, untilMinutes: e.target.value === '' ? null : Number(e.target.value) })} />
               </label>
             </div>
           )}
@@ -291,7 +291,7 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
           <div className="row">
             <label className="check">
               <input type="radio" name="levels" disabled={ro} checked={levels.kind === 'off'} onChange={() => set('levels', { kind: 'off' })} />
-              Stay the same all night
+              Stay the same
             </label>
             <label className="check">
               <input type="radio" name="levels" disabled={ro} checked={levels.kind === 'time'} onChange={() => set('levels', { kind: 'time', everyMinutes: 20, growth, maxLevel })} />
@@ -354,7 +354,7 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
           )}
         </Section>
 
-        <Section title="End of the night" summary={endLine}>
+        <Section title="When it ends" summary={endLine}>
           {/* One choice per line, the label in its own column so the inputs line up. */}
           <div className="end-options">
             <label className="check">

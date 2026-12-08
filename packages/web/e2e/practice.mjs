@@ -45,8 +45,8 @@ const codeOf = (page) => page.url().split('/r/')[1];
 /** End the practice table this page is at, so repeated runs do not fill the practice quota. */
 async function endNight(page) {
   await page.locator('.menu-wrap > button').click();
-  await page.locator('.menu').getByRole('button', { name: 'End the night' }).click();
-  await page.locator('dialog').getByRole('button', { name: 'End the night' }).click();
+  await page.locator('.menu').getByRole('button', { name: 'End the session' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'End the session' }).click();
 }
 
 // ---- 1. play solo ----

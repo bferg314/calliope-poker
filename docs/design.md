@@ -177,7 +177,7 @@ Which layout is used is decided once, in `Table.tsx`, and handed to CSS as `data
 
 A horseshoe on a grid. Opponents run up the left column, across the top and down the right, clockwise from the player, so the first opponent to the player's left is at the bottom of the left column. Up to two opponents sit across the top; three to five put one in each side column; six or more put two in each. The board spans the row between the top seats and the side columns; the pot sits in the middle column between them, with the **stage** under it. Every seat has its own grid cell, so a seat can never land on the board or on another seat, whatever it holds.
 
-The table takes whatever height is left after the top bar, the strip, the player's own seat and the action bar, and none of those change height during a night (§4.2a, §4.4, §6), so the table does not move between turns or between hands. The board's cards are sized from what is left: 48–64px, smaller when two seats stand in each side column.
+The table takes whatever height is left after the top bar, the strip, the player's own seat and the action bar, and none of those change height during a session (§4.2a, §4.4, §6), so the table does not move between turns or between hands. The board's cards are sized from what is left: 48–64px, smaller when two seats stand in each side column.
 
 ### Wide (`wide`, 900px and up)
 
@@ -229,7 +229,7 @@ choosing.
 
 It is also where the table says what it is waiting on: "shuffling", "waiting for
 a second player", "waiting for the host to deal", "paused, and so is the clock",
-and, in `--red`, "last hand of the night" and "stakes are up: 10/20". These used
+and, in `--red`, "last hand" and "stakes are up: 10/20". These used
 to be bars of their own that pushed the table down every hand. The strip is
 always one line, with the note cut short rather than wrapped, so it never
 changes height.
@@ -284,7 +284,7 @@ themselves:
   rather than shipped as a sound file. Off is one tick away in the table menu,
   beside "confirm folds", and the choice is stored per device like the theme.
   Browsers hold audio shut until the page has been touched, so the first gesture
-  of the night unlocks it; otherwise the first bell, the one that matters most,
+  of the session unlocks it; otherwise the first bell, the one that matters most,
   would be the silent one.
 
 Both are edge-triggered on the turn itself: a redraw mid-turn must not ring
@@ -385,14 +385,14 @@ At a practice table the room code in the top bar is replaced by a plain small ca
 
 ### Identity
 
-First visit: "You're **Quiet Heron** tonight." with a pencil icon to rename. Under it, the recovery phrase is printed as a ticket:
+First visit: "Choose a name", with "You get a name and five words that bring your history back next time." under it; then "You're **Quiet Heron**." with a pencil icon to rename. Under it, the recovery phrase is printed as a ticket:
 
 ```
 ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐
   KEEP THIS TICKET
   amber  · lantern · velvet · ninety · spool
   Type these five words with your name
-  to get your stats back another night.
+  to get your history back, on this phone or any other.
 └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘
 ```
 
@@ -402,7 +402,7 @@ Buttons: "Copy", "Save image", "Choose my own words", "Got it". Recovery screen 
 
 ### Lobby
 
-Left: the seats, with empty seats printed with dotted rules ("open"). Host sees "+ bot" on empty seats. Right (below on phone, after the seats and the invitation): settings as a printed form in sections: Game (variant mode, betting, blinds), Chips (buy-in, denominations), Re-buys, Rising stakes, End of the night. Each section folds to one line that says what it is set to ("$20 for 1,000 chips · 6 colours"), so the form reads at a glance and a phone does not scroll past all of it; Game is open for the host. The game picker lists names only, with the chosen game's description printed under it. A share block shows the room code large, a QR of the join link, and the link itself with a copy button.
+Left: the seats, with empty seats printed with dotted rules ("open"). Host sees "+ bot" on empty seats. Right (below on phone, after the seats and the invitation): settings as a printed form in sections: Game (variant mode, betting, blinds), Chips (buy-in, denominations), Re-buys, Rising stakes, When it ends. Each section folds to one line that says what it is set to ("$20 for 1,000 chips · 6 colours"), so the form reads at a glance and a phone does not scroll past all of it; Game is open for the host. The game picker lists names only, with the chosen game's description printed under it. A share block shows the room code large, a QR of the join link, and the link itself with a copy button.
 
 "Deal the first hand" is the single primary action, `--red`; it is disabled while the settings form has unsaved edits. An unsaved edit brings up a strip along the foot of the window, "You have unsaved settings.", with discard and Save settings, so saving is one tap from wherever the host has scrolled; the note by the Deal button points to it rather than to a tooltip, which a phone has no way to show. Below the form, quietly, "Cancel this table".
 
@@ -412,15 +412,15 @@ Left: the seats, with empty seats printed with dotted rules ("open"). Host sees 
 
 The QR is drawn as our own SVG from the module matrix, on a card-stock plate with a four-module quiet zone inside the viewBox. It is always dark-on-light, never inheriting the theme: a transparent code on a dark theme puts dark modules on a dark quiet zone and scans nowhere.
 
-### Night report
+### Session report
 
-A single printed sheet, scrollable. Title "The night of 17 September". Winner at `--t-display`. A ledger table: name, buy-ins, re-buys, final stack, net. Then "Biggest pot", "Most hands won", "Luckiest draw" as three short cards. A footer folio: hands played, duration, variants played.
+A single printed sheet, scrollable. The date ("17 September") over the table's name. Winner at `--t-display`. A ledger table: name, buy-ins, re-buys, final stack, net. Then "Biggest pot", "Most hands won", "Luckiest draw" as three short cards. A footer folio: hands played, duration, variants played.
 
 When the host priced a buy-in, the sheet settles up in real money as well as chips. The viewer's own payout — what the bank counts back for their chips — is printed between the winner and the ledger, ruled above and below. In the ledger, cash is set in `--t-micro` under the chip figure it came from, never in a column of its own: the in, out and net columns each carry their own amount, and a closing "the bank" row totals what was taken and what is owed. Payouts are worked out in cents and the odd cent goes to the largest fraction, so the column adds up to what came in the door. A night played for nothing prints no money at all.
 
 ### Profile
 
-Same ledger style, per night, with lifetime totals at the top.
+Same ledger style, per session ("sessions" on every kind of table, and "date" over the history column), with lifetime totals at the top.
 
 ## 8. Theme contract
 
@@ -456,11 +456,11 @@ Anything destructive asks first, in a dialog that says what will actually happen
 
 - A hairline-bordered paper sheet, a display-serif question as the heading, one or two plain sentences of consequence, and two buttons above a rule.
 - Destructive dialogs colour the confirm `--red` and **put the keyboard on cancel first**, so Enter never does the damage.
-- The confirm button names the action ("Stand up", "End the night"), never "OK".
+- The confirm button names the action ("Stand up", "End the session"), never "OK".
 - Escape, the cancel button and a backdrop click all mean no.
 - Stack the buttons on narrow screens, confirm on top.
 
-Dialogs guard: ending the night, standing up, re-buying (which shows the real money value), removing a player, handing over host, forgetting the identity on this device, and replacing the ticket words.
+Dialogs guard: ending the session, standing up, re-buying (which shows the real money value), removing a player, handing over host, forgetting the identity on this device, and replacing the ticket words.
 
 ## 9. Accessibility
 
@@ -473,4 +473,4 @@ Dialogs guard: ending the night, standing up, re-buying (which shows the real mo
 
 ## 10. Words
 
-Copy is short, plain, and slightly dry. "Deal the first hand", not "Start game". "You're out of chips. Re-buy?" not "Insufficient balance". Player-facing errors are one sentence and say what to do next. No exclamation marks except in the night report's winner line.
+Copy is short, plain, and slightly dry. "Deal the first hand", not "Start game". "You're out of chips. Re-buy?" not "Insufficient balance". Player-facing errors are one sentence and say what to do next. No exclamation marks except in the report's winner line. Players see "session", never "night", "tonight" or "evening" (a session may be an afternoon, or solo); where a line reads fine with no word at all, there is none ("Last hand", "Time left", "Same game every hand"). Code names (`end-night`, `NightReport`) stay.

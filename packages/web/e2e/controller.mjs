@@ -237,12 +237,12 @@ await step('X folds on my turn', async () => {
   await p.waitForTimeout(500);
   log('   folded:', await p.locator('.own-seat .hand-label').textContent());
 });
-await step('end the night from the menu', async () => {
+await step('end the session from the menu', async () => {
   await tap('START');
-  await reach(/End the night/);
+  await reach(/End the session/);
   await tap('A');
   await p.waitForSelector('dialog.modal[open]');
-  await reach(/End the night/);
+  await reach(/End the session/);
   await tap('A');
   const t = Date.now() + 60000;
   while (Date.now() < t && !(await p.locator('.report-hero').count())) {

@@ -72,7 +72,7 @@ async function audioWorks() {
 }
 
 await page.goto(BASE + '/');
-await page.waitForSelector('text=A name for the evening');
+await page.waitForSelector('text=Choose a name');
 await page.getByRole('button', { name: 'Sit down' }).click();
 await page.waitForSelector('.ticket');
 await page.getByRole('button', { name: 'Got it' }).click();

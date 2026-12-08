@@ -54,7 +54,7 @@ async function confirmModal(label) {
 }
 
 await page.goto(BASE + '/');
-await page.waitForSelector('text=A name for the evening');
+await page.waitForSelector('text=Choose a name');
 await page.screenshot({ path: out('01-identity.png') });
 await page.getByRole('button', { name: 'Sit down' }).click();
 await page.waitForSelector('.ticket');
@@ -164,10 +164,10 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 if (await page.locator('dialog.modal[open]').count()) throw new Error('Escape did not close the dialog');
 
-// End the night for real.
+// End the session for real.
 await page.locator('.menu-wrap button').first().click();
-await page.getByRole('button', { name: 'End the night' }).click();
-await confirmModal('End the night');
+await page.getByRole('button', { name: 'End the session' }).click();
+await confirmModal('End the session');
 // The night ends when the hand in progress does, and a seat that stops acting
 // moves it along one act clock per street, because a timeout checks rather
 // than folds. So call along until the report is up.

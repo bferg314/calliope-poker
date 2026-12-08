@@ -336,7 +336,7 @@ export class RoomManager {
 
   private sit(rt: RoomRuntime, playerId: string, seat: number): void {
     const r = rt.record;
-    if (r.phase === 'ended') throw new RoomError('ended', 'The night is over');
+    if (r.phase === 'ended') throw new RoomError('ended', 'This session is over');
     if (seatOf(r, playerId) !== -1) throw new RoomError('already-seated', 'You already have a seat');
     const m = r.members[playerId]!;
     const ledger = r.ledger[playerId] ?? emptyLedger();
@@ -431,7 +431,7 @@ export class RoomManager {
 
   private host(rt: RoomRuntime, cmd: HostCommand): void | Promise<void> {
     const r = rt.record;
-    if (r.phase === 'ended' && cmd.kind !== 'rename-room') throw new RoomError('ended', 'The night is over');
+    if (r.phase === 'ended' && cmd.kind !== 'rename-room') throw new RoomError('ended', 'This session is over');
     switch (cmd.kind) {
       case 'start': {
         const now = Date.now();
@@ -894,7 +894,7 @@ export class RoomManager {
     const r = rt.record;
     if (rt.cancelled) return;
     if (r.phase !== 'lobby') {
-      throw new RoomError('already-started', 'The night has already started. End the night instead.');
+      throw new RoomError('already-started', 'This session has already started. End the session instead.');
     }
 
     // Before the first await, so nothing that runs during it can persist the
@@ -965,7 +965,7 @@ export class RoomManager {
     this.rooms.delete(r.code);
     for (const c of rt.clients) {
       try {
-        c.send({ type: 'error', code: 'no-room', message: 'This night is over and filed away.' });
+        c.send({ type: 'error', code: 'no-room', message: 'This session is over and filed away.' });
         c.close?.(4006, 'ended');
       } catch { /* gone */ }
     }

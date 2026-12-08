@@ -90,9 +90,9 @@ async function playFor(p, ms) {
 
 async function endNight(p) {
   await p.locator('.menu-wrap button').first().click();
-  await p.getByRole('button', { name: 'End the night' }).click();
+  await p.getByRole('button', { name: 'End the session' }).click();
   await p.waitForSelector('dialog.modal[open]');
-  await p.locator('dialog.modal .modal-actions .btn').filter({ hasText: 'End the night' }).click();
+  await p.locator('dialog.modal .modal-actions .btn').filter({ hasText: 'End the session' }).click();
   // The night ends when the hand in progress does, and a player who stops
   // acting moves that hand along one thirty-second act clock per street,
   // because a timeout checks when it can rather than folding. Three streets

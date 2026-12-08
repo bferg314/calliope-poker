@@ -304,7 +304,7 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     if (!rt || !mayRead(rt.record, user)) return fail(reply, 404, 'no-room', 'No table with that code');
     const r = rt.record;
     if (!r.members[user.id]) {
-      if (r.phase === 'ended') return fail(reply, 410, 'ended', 'That night is over');
+      if (r.phase === 'ended') return fail(reply, 410, 'ended', 'That session is over');
       if (r.passwordHash) {
         if (!passwordLimiter.allow(`ip:${request.ip}`) || !passwordLimiter.allow(`user:${user.id}`)) {
           return fail(reply, 429, 'too-many-attempts', 'Too many attempts. Wait a few minutes and try again.');

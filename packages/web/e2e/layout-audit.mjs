@@ -582,10 +582,10 @@ if (lastCode && MAIN_SHARD) {
   await page.goto(`${BASE}/r/${lastCode}`);
   await page.waitForSelector('.table-area');
   await page.locator('.menu-wrap button').first().click();
-  await page.getByRole('button', { name: 'End the night' }).click();
+  await page.getByRole('button', { name: 'End the session' }).click();
   await page.waitForSelector('dialog.modal[open]');
   await check('end-night dialog @400x780', { shot: 'dialog-400x780.png' });
-  await page.locator('dialog.modal .modal-actions .btn').filter({ hasText: 'End the night' }).click();
+  await page.locator('dialog.modal .modal-actions .btn').filter({ hasText: 'End the session' }).click();
   const endBy = Date.now() + 90_000;
   while (Date.now() < endBy && (await page.locator('.report-hero').count()) === 0) {
     await actOnce();
@@ -597,7 +597,7 @@ if (lastCode && MAIN_SHARD) {
       await check(`report @${vp.tag}`, { shot: `report-${vp.tag}.png` });
     }
   } else {
-    fail('report', 'the night never ended');
+    fail('report', 'the session never ended');
   }
 }
 

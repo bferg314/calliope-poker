@@ -178,7 +178,7 @@ export function Lobby({ room, socket }: { room: RoomView; socket: RoomSocket }):
                         onClick={() => void (async () => {
                           if (await confirm({
                             title: `Make ${m.name} the host?`,
-                            body: <p>They take over the settings, the bots and the end of the night. You cannot take it back yourself.</p>,
+                            body: <p>They take over the settings, the bots and when it ends. You cannot take it back yourself.</p>,
                             confirmLabel: 'Hand it over',
                             tone: 'danger',
                           })) socket.send({ type: 'host', command: { kind: 'transfer-host', playerId: m.id } });
@@ -234,7 +234,7 @@ export function Lobby({ room, socket }: { room: RoomView; socket: RoomSocket }):
             Cancel this table
           </button>
           <p className="micro" style={{ margin: 0 }}>
-            Only possible before the first hand. Once you are playing, use "End the night" instead.
+            Only possible before the first hand. Once you are playing, use "End the session" instead.
           </p>
         </div>
       )}

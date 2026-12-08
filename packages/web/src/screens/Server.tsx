@@ -139,7 +139,7 @@ export function Server(): JSX.Element {
       title: `Close ${t.name}?`,
       body: t.phase === 'lobby'
         ? 'Nothing has been dealt, so the table is simply cancelled.'
-        : 'The hand being played finishes, then the night ends and everyone gets the report.',
+        : 'The hand being played finishes, then the session ends and everyone gets the report.',
       confirmLabel: 'Close the table',
       tone: 'danger',
     });
@@ -178,7 +178,7 @@ export function Server(): JSX.Element {
   const closeEmpty = async (): Promise<void> => {
     const ok = await confirm({
       title: `Close ${empty.length === 1 ? 'the table' : `all ${empty.length} tables`} nobody is at?`,
-      body: 'Tables in the lobby are cancelled. Nights in progress end with their report. Tables someone has open are left alone.',
+      body: 'Tables in the lobby are cancelled. Sessions in progress end with their report. Tables someone has open are left alone.',
       confirmLabel: 'Close them',
       tone: 'danger',
     });
@@ -235,7 +235,7 @@ export function Server(): JSX.Element {
           >
             <p className="micro" style={{ margin: 0 }}>
               Applies to all tables, yours and your admins&apos; included, so a table everyone walked away from is not
-              kept forever. The night ends with its report, as if the host had ended it.
+              kept forever. The session ends with its report, as if the host had ended it.
             </p>
             <div className="settings-grid">
               <Limit label="abandoned, ends after" value={draft.abandonedHours} fallback={24} unit="hours" onChange={(n) => set('abandonedHours', n)} />

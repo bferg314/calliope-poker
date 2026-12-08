@@ -393,7 +393,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     seenPhase.current = room.phase;
     if (room.phase === 'final-hand' && was !== 'final-hand') {
       setLastHandPop(true);
-      setAnnounce('Last hand of the night');
+      setAnnounce('Last hand');
     }
   }, [room.phase]);
 
@@ -596,7 +596,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     : levelUp
       ? `stakes are up: ${levelUp}`
       : room.phase === 'final-hand'
-        ? 'last hand of the night'
+        ? 'last hand'
         : closingSoon
           ? `the server closes this table in ${fmtDuration(Math.max(0, closesIn!))}`
         : room.phase === 'paused'
@@ -643,7 +643,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
         {clockLeft !== null && (
           <span
             className={`clock ${room.phase === 'final-hand' ? 'final' : ''}`}
-            title={room.clock.running ? 'Time left tonight' : 'Paused'}
+            title={room.clock.running ? 'Time left' : 'Paused'}
             style={room.clock.running ? undefined : { opacity: 0.6 }}
           >
             {room.phase === 'final-hand' ? 'last hand' : fmtDuration(clockLeft)}
@@ -781,19 +781,19 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                     className="btn"
                     onClick={() => void (async () => {
                       if (await confirm({
-                        title: 'End the night?',
+                        title: 'End the session?',
                         body: (
                           <p>
-                            {hand ? 'The hand in progress finishes first, then the' : 'The'} night report is worked out and the
+                            {hand ? 'The hand in progress finishes first, then the' : 'The'} results are worked out and the
                             table closes. Nobody can play another hand afterwards.
                           </p>
                         ),
-                        confirmLabel: 'End the night',
+                        confirmLabel: 'End the session',
                         tone: 'danger',
                       })) socket.send({ type: 'host', command: { kind: 'end-night' } });
                     })()}
                   >
-                    End the night
+                    End the session
                   </button>
                 </>
               )}

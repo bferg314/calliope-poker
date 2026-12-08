@@ -35,7 +35,7 @@ export function Ticket({ words, name }: { words: string[]; name: string }): JSX.
         ))}
       </div>
       <p className="micro" style={{ marginBottom: 8 }}>
-        Type these five words with the name <strong>{name}</strong> to get your history back another night. Nobody can recover them for you.
+        Type these five words with the name <strong>{name}</strong> to get your history back, on this phone or any other. Nobody can recover them for you.
       </p>
       <div className="row">
         <button className="btn btn-small" onClick={() => void copy()}>
