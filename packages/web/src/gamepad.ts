@@ -115,6 +115,14 @@ function move(dir: Direction): void {
     if (start) focus(start);
     return;
   }
+  // The bet slip, and on a phone its place-the-bet in the bar, is one piece: moving
+  // within it stays in it (up from a preset is the amount, not a seat in line above).
+  const SLIP = '.bet-panel, .bet-foot';
+  if (current.closest(SLIP)) {
+    const inSlip = list.filter((el) => el.closest(SLIP));
+    const j = pickNext(current.getBoundingClientRect(), inSlip.map((el) => el.getBoundingClientRect()), dir);
+    if (j >= 0) { focus(inSlip[j]!); return; }
+  }
   const i = pickNext(current.getBoundingClientRect(), list.map((el) => el.getBoundingClientRect()), dir);
   if (i >= 0) focus(list[i]!);
 }

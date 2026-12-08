@@ -192,7 +192,11 @@ await step('the bet slip: Y opens it, the D-pad and RB size it, B closes it, Y p
   const off = await p.evaluate(() => ({ inSlip: !!document.activeElement?.closest('.bet-panel'), amount: document.activeElement?.getAttribute('role') === 'spinbutton' }));
   if (!off.inSlip || off.amount) throw new Error(`down did not leave the amount for the slip's controls: ${JSON.stringify(off)}`);
   log('   down from the amount reaches:', await focused());
-  await tap('UP');
+  // Further down: the slip's own place-the-bet, in the bar on a phone, below the slip elsewhere.
+  for (let i = 0; i < 4 && !(await p.evaluate(() => document.activeElement?.classList.contains('bet-confirm') ?? false)); i++) await tap('DOWN');
+  if (!(await p.evaluate(() => document.activeElement?.classList.contains('bet-confirm') ?? false))) throw new Error(`down never reached place-the-bet: on ${await focused()}`);
+  log('   and further down:', await focused());
+  for (let i = 0; i < 6 && !(await picked()); i++) { await tap('UP'); log('   up:', await focused()); }
   if (!(await picked())) throw new Error(`up did not come back to the amount, picked up: on ${await focused()}`);
   await p.screenshot({ path: path.join(OUT, `pad-bet.png`) });
   await tap('B');
