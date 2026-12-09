@@ -39,13 +39,13 @@ const SessionContext = createContext<SessionValue | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }): JSX.Element {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [instance, setInstance] = useState<InstanceInfo>({ restricted: false, limits: null });
+  const [instance, setInstance] = useState<InstanceInfo>({ restricted: false, limits: null, maxPracticeTablesPerPerson: 2 });
   const [freshPhrase, setFreshPhrase] = useState<string[] | null>(null);
 
   const refreshInstance = useCallback(() => {
     api<InstanceInfo>('GET', '/api/instance')
       .then(setInstance)
-      .catch(() => setInstance({ restricted: false, limits: null }));
+      .catch(() => setInstance({ restricted: false, limits: null, maxPracticeTablesPerPerson: 2 }));
   }, []);
 
   useEffect(() => {

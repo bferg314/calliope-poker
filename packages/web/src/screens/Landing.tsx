@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fromTemplateSettings, type VariantInfo } from '@calliope/shared';
+import { fromTemplateSettings, type PracticeMode, type VariantInfo } from '@calliope/shared';
 import { api, ApiError } from '../api.js';
 import { ResumeBanner } from '../components/ResumeBanner.js';
 import { TopBar } from '../components/TopBar.js';
@@ -83,6 +83,33 @@ export function Landing(): JSX.Element {
       setBusy(false);
     }
   };
+
+  /** One click into a table against the bots: the server seats everyone and deals. */
+  const practice = async (mode: PracticeMode): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ code: string }>('POST', '/api/rooms', { mode });
+      navigate(`/r/${r.code}`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not start a practice table');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const practiceBlock = (
+    <div className="practice stack">
+      <div className="row practice-buttons">
+        <button className="btn" disabled={busy} onClick={() => void practice('solo')}>Play solo</button>
+        <button className="btn" disabled={busy} onClick={() => void practice('trainer')}>Trainer</button>
+      </div>
+      <p className="micro" style={{ margin: 0, textAlign: 'center' }}>
+        Hold'em against five bots, just you. The trainer adds a coach for every decision.
+      </p>
+      {error && !claiming && <div className="error">{error}</div>}
+    </div>
+  );
 
   const join = (): void => {
     const c = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -180,6 +207,7 @@ export function Landing(): JSX.Element {
                       : `${limited.inUse} of ${limited.maxTables} public ${limited.maxTables === 1 ? 'table' : 'tables'} in use.`}
                   </p>
                 )}
+                {practiceBlock}
               </>
             ) : (
               <div className="panel stack">
@@ -192,6 +220,7 @@ export function Landing(): JSX.Element {
                 </button>
               </div>
             )}
+            {!claiming && !canOpenTables && practiceBlock}
             <div className="ornament">
               <span className="micro">{canOpenTables ? 'or' : 'join a table'}</span>
             </div>

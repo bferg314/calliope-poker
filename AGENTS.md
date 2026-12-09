@@ -82,7 +82,7 @@ Windows; it falls in an excluded range.
 - **Browser checks** are plain Node scripts in `packages/web/e2e/`, run with
   `npm run e2e:<name> --workspace @calliope/web` (`dealers-choice`,
   `draw-games`, `draw-keys`, `lobby-and-sharing`, `turn-notification`, `night-report`,
-  `decks`, `controller`, `layout`, `templates`, `sharp-bots`). They take `BASE` (server URL), `OUT`
+  `decks`, `controller`, `layout`, `templates`, `sharp-bots`, `practice`). They take `BASE` (server URL), `OUT`
   (screenshot folder) and sometimes `SECONDS`.
 - **Layout audit** (`e2e/layout-audit.mjs`) checks every game x table size x
   8 viewports, about 15 minutes. Narrow it with `VARIANTS`, `COUNTS` and
@@ -90,6 +90,10 @@ Windows; it falls in an excluded range.
   twice before trusting a pass.
 - Rebuild the client before screenshots. Many e2e runs in a row trip the
   server's "too many new names" limit; restart the dev server to clear it.
+- Practice tables count against a quota per address (eight by default), and
+  they live in Redis, so a restart does not clear them. `e2e/practice.mjs`
+  ends its own tables; a script that leaves them open will, after a few runs,
+  get `too-many-practice`. End them, or flush the throwaway Redis.
 
 - **Bots ship through the harness.** `npm run harness --workspace @calliope/bots`
   plays any bots against each other; `npm run gate --workspace @calliope/bots`

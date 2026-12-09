@@ -1,5 +1,5 @@
 import {
-  DEFAULT_INSTANCE_POLICY, OPEN_INSTANCE_POLICY, instancePolicySchema,
+  DEFAULT_INSTANCE_POLICY, OPEN_INSTANCE_POLICY, instancePolicySchema, isPractice,
   type InstanceInfo, type InstancePolicy, type ServerTable,
 } from '@calliope/shared';
 import { Limiter, type PublicUser } from './auth.js';
@@ -7,15 +7,18 @@ import { ENDED_RETENTION_MS, type RoomManager, type RoomRuntime } from './manage
 import type { RoomQuota, RoomRecord } from './room.js';
 
 const MINUTE = 60_000;
+/** An address may hold this many times one person's practice quota. */
+export const PRACTICE_PER_ADDRESS = 4;
 /** Re-save a quiet live table this often, so its Redis copy never expires under it. */
 const REFRESH_AFTER_MS = 24 * 60 * MINUTE;
 
-export type Refusal = 'not-allowed' | 'server-full' | 'too-many-tables' | 'too-fast';
+export type Refusal = 'not-allowed' | 'server-full' | 'too-many-tables' | 'too-many-practice' | 'too-fast';
 
 export const REFUSAL_STATUS: Record<Refusal, number> = {
   'not-allowed': 403,
   'server-full': 429,
   'too-many-tables': 429,
+  'too-many-practice': 429,
   'too-fast': 429,
 };
 
@@ -24,9 +27,14 @@ export interface PolicyStore {
   savePolicy(policy: InstancePolicy): Promise<void>;
 }
 
-/** A live table that counts against the limits. */
+/** A live friends' table that counts against the limits. Practice tables count apart. */
 function isPublicLive(r: RoomRecord): r is RoomRecord & { quota: RoomQuota } {
-  return !!r.quota && r.phase !== 'ended';
+  return !!r.quota && r.phase !== 'ended' && !isPractice(r.mode);
+}
+
+/** A live practice table that counts against its opener's practice quota. */
+function isPracticeLive(r: RoomRecord): r is RoomRecord & { quota: RoomQuota } {
+  return !!r.quota && r.phase !== 'ended' && isPractice(r.mode);
 }
 
 /**
@@ -38,6 +46,8 @@ export class TablePolicy {
   private current: InstancePolicy;
   /** Stops a stranger opening and cancelling tables in a loop. */
   private readonly openLimiter = new Limiter(10, 60 * MINUTE);
+  /** The same for practice tables, which are quicker to start and end. */
+  private readonly practiceLimiter = new Limiter(20, 60 * MINUTE);
 
   constructor(
     private readonly store: PolicyStore,
@@ -92,6 +102,29 @@ export class TablePolicy {
     return { quota: { openedBy: user.id, ip } };
   }
 
+  /**
+   * May this person start a practice table? Anyone with an identity may,
+   * whether or not they may open friends' tables (HOST_KEY and `openTo` do not
+   * apply), within a quota of their own. The owner and admins are exempt, as
+   * from every other limit. Synchronous for the same reason as `admit`.
+   */
+  admitPractice(user: PublicUser, ip: string, rooms: Iterable<RoomRuntime>): { quota: RoomQuota | null } | Refusal {
+    if (user.serverRole !== null && this.owned) return { quota: null };
+    const max = this.current.maxPracticeTablesPerPerson;
+    let mine = 0;
+    let fromHere = 0;
+    for (const rt of rooms) {
+      const r = rt.record;
+      if (rt.cancelled || !isPracticeLive(r)) continue;
+      if (r.quota.openedBy === user.id) mine++;
+      if (r.quota.ip === ip) fromHere++;
+    }
+    // A household shares one address, so the address gets room for a few people.
+    if (mine >= max || fromHere >= max * PRACTICE_PER_ADDRESS) return 'too-many-practice';
+    if (!this.practiceLimiter.allow(`ip:${ip}`)) return 'too-fast';
+    return { quota: { openedBy: user.id, ip } };
+  }
+
   refusalMessage(refusal: Refusal): string {
     const p = this.current;
     switch (refusal) {
@@ -105,26 +138,36 @@ export class TablePolicy {
         return p.maxTablesPerPerson === 1
           ? 'You already have a table open. Finish or cancel it first.'
           : `You already have ${p.maxTablesPerPerson} tables open. Finish or cancel one first.`;
+      case 'too-many-practice':
+        return p.maxPracticeTablesPerPerson === 1
+          ? 'You already have a practice table open. End it first, or go back to it.'
+          : `You already have ${p.maxPracticeTablesPerPerson} practice tables open. End one first, or go back to it.`;
       case 'too-fast':
         return 'Too many tables opened from here. Try again later.';
     }
   }
 
-  /** When the server closes this table; null for tables the limits do not cover. */
+  /**
+   * When the server closes this table; null for tables the limits do not
+   * cover. A practice table has no time limit: its quota is how many, and it
+   * closes once left empty, like any public table.
+   */
   expiresAt(r: RoomRecord): number | null {
-    if (!this.owned || !r.quota || this.current.maxTableMinutes === null) return null;
+    if (!this.owned || !r.quota || isPractice(r.mode) || this.current.maxTableMinutes === null) return null;
     return r.createdAt + this.current.maxTableMinutes * MINUTE;
   }
 
   info(rooms: Iterable<RoomRuntime>): InstanceInfo {
     const p = this.current;
     const restricted = p.openTo === 'hosts';
-    if (!this.owned || restricted) return { restricted, limits: null };
+    const maxPracticeTablesPerPerson = p.maxPracticeTablesPerPerson;
+    if (!this.owned || restricted) return { restricted, limits: null, maxPracticeTablesPerPerson };
     let inUse = 0;
     for (const rt of rooms) if (isPublicLive(rt.record)) inUse++;
     return {
       restricted,
       limits: { maxTables: p.maxTables, inUse, maxTableMinutes: p.maxTableMinutes, maxTablesPerPerson: p.maxTablesPerPerson },
+      maxPracticeTablesPerPerson,
     };
   }
 
@@ -145,6 +188,7 @@ export class TablePolicy {
         createdAt: r.createdAt,
         expiresAt: this.expiresAt(r),
         public: !!r.quota,
+        mode: r.mode,
         emptySince: rt.humansAwaySince,
       });
     }

@@ -5,8 +5,8 @@ import {
 } from '@calliope/engine';
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
 import {
-  BOT_PERSONALITIES, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
-  type HostCommand, type LevelSchedule, type MemberView, type NightReport, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
+  BOT_PERSONALITIES, isPractice, PRACTICE_BOT_STYLES, PRACTICE_NAMES, practiceSettings, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, TRAINER_UNFIT_MESSAGE, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
+  type HostCommand, type LevelSchedule, type MemberView, type NightReport, type PracticeMode, type RoomMode, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
 } from '@calliope/shared';
 import type { BotRunner } from './bot-pool.js';
 import {
@@ -138,17 +138,78 @@ export class RoomManager {
    */
   async create(
     host: { id: string; name: string },
-    opts: { name?: string; passwordHash?: string | null; settings?: Partial<RoomSettings>; code?: string; quota?: RoomQuota | null },
+    opts: { name?: string; passwordHash?: string | null; settings?: Partial<RoomSettings>; code?: string; quota?: RoomQuota | null; mode?: RoomMode },
   ): Promise<RoomRecord> {
+    const rt = this.open(host, opts);
+    await this.deps.onRoomCreated(rt.record);
+    await this.deps.persist(rt.record);
+    return rt.record;
+  }
+
+  /** The synchronous part of `create`: the room is in `rooms` when this returns. */
+  private open(
+    host: { id: string; name: string },
+    opts: { name?: string; passwordHash?: string | null; settings?: Partial<RoomSettings>; code?: string; quota?: RoomQuota | null; mode?: RoomMode },
+  ): RoomRuntime {
     let code = opts.code && !this.rooms.has(opts.code) ? opts.code : randomRoomCode();
     while (this.rooms.has(code)) code = randomRoomCode();
     if (opts.settings) roomSettingsSchema.partial().parse(opts.settings);
-    const record = newRoom({ code, host, name: opts.name, passwordHash: opts.passwordHash ?? null, settings: opts.settings, quota: opts.quota ?? null, now: Date.now() });
+    const record = newRoom({ code, host, name: opts.name, passwordHash: opts.passwordHash ?? null, settings: opts.settings, quota: opts.quota ?? null, mode: opts.mode ?? 'friends', now: Date.now() });
     const rt = this.runtime(record);
     this.rooms.set(code, rt);
-    await this.deps.onRoomCreated(record);
-    await this.deps.persist(record);
-    return record;
+    return rt;
+  }
+
+  /**
+   * Start a practice table in one go: open it, seat the opener and the bots,
+   * and deal. The room is in `rooms` before the first await, so the caller's
+   * admission check cannot be overtaken. If any step fails, whatever was made
+   * is thrown away, Redis first, so no stranded lobby holds a quota slot or
+   * comes back on a restart.
+   */
+  async startPractice(
+    host: { id: string; name: string },
+    opts: { mode: PracticeMode; code: string; quota: RoomQuota | null },
+  ): Promise<RoomRecord> {
+    const rt = this.open(host, { name: PRACTICE_NAMES[opts.mode], settings: practiceSettings(opts.mode), code: opts.code, quota: opts.quota, mode: opts.mode });
+    try {
+      await this.deps.onRoomCreated(rt.record);
+      await this.deps.persist(rt.record);
+      if (rt.cancelled) throw new RoomError('cancelled', 'That table was closed before it started.');
+      this.sit(rt, host.id, 0);
+      PRACTICE_BOT_STYLES.forEach((style, i) => this.addBot(rt, i + 1, style, 'sharp'));
+      this.host(rt, { kind: 'start' });
+      return rt.record;
+    } catch (e) {
+      await this.abandon(rt);
+      throw e;
+    }
+  }
+
+  /**
+   * A practice table this person started moments ago, so a second click on
+   * the same button lands on the table the first one made.
+   */
+  recentPractice(userId: string, mode: PracticeMode, now: number, withinMs: number): RoomRecord | null {
+    for (const rt of this.rooms.values()) {
+      const r = rt.record;
+      if (!rt.cancelled && r.mode === mode && r.hostId === userId && r.phase !== 'ended' && now - r.createdAt <= withinMs) return r;
+    }
+    return null;
+  }
+
+  /** Throw away a table that never properly started. Best effort, and logged. */
+  private async abandon(rt: RoomRuntime): Promise<void> {
+    const r = rt.record;
+    rt.cancelled = true;
+    if (rt.timer) { clearTimeout(rt.timer); rt.timer = null; }
+    try {
+      await this.deps.forget(r);
+    } catch (e) {
+      this.deps.log(`could not drop the half-made table ${r.code}`, e);
+    }
+    if (this.rooms.get(r.code) === rt) this.rooms.delete(r.code);
+    void this.deps.onRoomCancelled(r).catch((e) => this.deps.log('onRoomCancelled failed', e));
   }
 
   get(code: string): RoomRuntime | undefined {
@@ -158,6 +219,8 @@ export class RoomManager {
   join(rt: RoomRuntime, user: { id: string; name: string }): void {
     if (rt.cancelled) throw new RoomError('cancelled', 'That table was cancelled.');
     const r = rt.record;
+    // A practice table takes nobody but its owner, whatever route they came by.
+    if (isPractice(r.mode) && user.id !== r.hostId) throw new RoomError('no-room', 'No table with that code');
     if (!r.members[user.id]) {
       r.members[user.id] = { id: user.id, name: user.name, kind: 'human', joinedAt: Date.now() };
       this.afterChange(rt);
@@ -375,6 +438,8 @@ export class RoomManager {
         return;
       case 'set-settings': {
         const next = roomSettingsSchema.parse({ ...r.settings, ...cmd.settings });
+        // The coach supports what sharp plays and nothing else.
+        if (r.mode === 'trainer' && !sharpFitsTable(next)) throw new RoomError('trainer-settings', TRAINER_UNFIT_MESSAGE);
         for (const id of next.variantMode.kind === 'locked' ? [next.variantMode.variantId] : next.variantMode.allowed) {
           if (!listVariants().some((v) => v.id === id)) throw new RoomError('bad-variant', `Unknown game ${id}`);
         }
@@ -405,7 +470,9 @@ export class RoomManager {
       case 'fill-bots': {
         const open = r.table.seats.map((s, i) => (s ? -1 : i)).filter((i) => i !== -1);
         if (open.length === 0) throw new RoomError('table-full', 'Every seat is taken');
-        for (const seat of open.slice(0, cmd.count)) this.addBot(rt, seat);
+        // A practice table fills with sharp while it plays every hand there.
+        const kind: BotKind = isPractice(r.mode) && sharpFitsTable(r.settings) ? 'sharp' : 'classic';
+        for (const seat of open.slice(0, cmd.count)) this.addBot(rt, seat, undefined, kind);
         return;
       }
       case 'remove-player': {
@@ -446,6 +513,7 @@ export class RoomManager {
         this.requestEnd(rt);
         return;
       case 'transfer-host': {
+        if (isPractice(r.mode)) throw new RoomError('practice', 'A practice table stays with whoever started it.');
         const m = r.members[cmd.playerId];
         if (!m || m.kind !== 'human') throw new RoomError('no-such-player', 'Pick a person at the table');
         r.hostId = m.id;
@@ -747,6 +815,12 @@ export class RoomManager {
     this.afterChange(rt);
   }
 
+  /** The owner of a practice table has a seat, chips, and is not sitting out. */
+  private ownerInPlay(r: RoomRecord): boolean {
+    const seat = seatOf(r, r.hostId);
+    return seat !== -1 && eligibleSeats(r.table).includes(seat);
+  }
+
   /** True when fewer than two players have chips and nobody could re-buy. */
   private nobodyLeftToPlay(r: RoomRecord): boolean {
     const withChips = r.table.seats.filter((s) => s && s.stack > 0).length;
@@ -762,6 +836,9 @@ export class RoomManager {
       if (this.nobodyLeftToPlay(r)) this.endNight(rt);
       return;
     }
+    // A practice table is for its owner: the bots do not play on without them.
+    // Dealing picks up again when they sit back in or buy back in.
+    if (isPractice(r.mode) && !this.ownerInPlay(r)) return;
     const now = Date.now();
     if (nightIsUp(r, now)) r.phase = 'final-hand';
     this.applyLevel(rt, now);
@@ -918,6 +995,7 @@ export class RoomManager {
     return {
       code: r.code,
       name: r.name,
+      mode: r.mode,
       hostId: r.hostId,
       hasPassword: r.passwordHash !== null,
       phase: r.phase,
@@ -967,6 +1045,7 @@ export class RoomManager {
       out.push({
         code: r.code,
         name: r.name,
+        mode: r.mode,
         phase: r.phase,
         seat: seat === -1 ? null : seat,
         stack: seat === -1 ? 0 : r.table.seats[seat]?.stack ?? 0,

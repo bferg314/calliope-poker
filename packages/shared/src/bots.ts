@@ -27,3 +27,9 @@ export function sharpFitsTable(s: BotFitSettings): boolean {
 
 /** Why sharp cannot sit at a table, for the host. */
 export const SHARP_UNFIT_MESSAGE = 'Sharp plays only hold\'em at no-limit or fixed limit, with nothing wild.';
+
+/**
+ * The trainer's coach plays what sharp plays, so a trainer table keeps to
+ * those settings, from the start and through every change.
+ */
+export const TRAINER_UNFIT_MESSAGE = 'The trainer plays hold\'em at no-limit or fixed limit, with nothing wild.';

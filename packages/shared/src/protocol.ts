@@ -21,6 +21,7 @@ export interface HandDetail {
 import { nameSchema, roomSettingsPatchSchema, wildSchema, type RoomSettings } from './settings.js';
 import type { LevelStakes } from './levels.js';
 import { BOT_KINDS, type BotKind } from './bots.js';
+import type { RoomMode } from './mode.js';
 
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('fold') }),
@@ -186,6 +187,7 @@ export interface LevelView {
 export interface ActiveRoom {
   code: string;
   name: string;
+  mode: RoomMode;
   phase: RoomPhase;
   /** The viewer's seat, or null when they are only watching. */
   seat: number | null;
@@ -203,6 +205,8 @@ export interface ActiveRoom {
 export interface RoomView {
   code: string;
   name: string;
+  /** Friends' table, or a practice table (solo or trainer) private to its host. */
+  mode: RoomMode;
   hostId: string;
   hasPassword: boolean;
   phase: RoomPhase;

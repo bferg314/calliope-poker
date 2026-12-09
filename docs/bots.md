@@ -43,6 +43,21 @@ overruns or dies is replaced, and the decision falls back to the classic bot
 inline. Each room waits on one request at most, and an answer is applied only
 if nothing at the table has changed since it was asked.
 
+## The coach
+
+The trainer's coach (`src/sharp/coach.ts`, exported as `@calliope/bots/coach`)
+says what sharp would do with a player's own betting decision and why. It
+plays sharp's tight preset, the one that bluffs least. It calls `sharpDecide`
+with a seed and runs its equity simulation on the same seed, so the equity it
+shows is the number sharp weighed, trial for trial; for an unraised pot before
+the flop, where sharp reads charts and runs no simulation, it simulates one
+for display. Its reasons restate sharp's own thresholds (opening and pushing
+ranges, the value-bet and raise lines, the price plus sharp's margin), and the
+tests hold the advice to `sharpDecide` and the reasons to the action over 160
+decisions from real hands. It reads only the `BetInput`, so it runs in the
+browser, in a Web Worker, at trainer tables only. It never speaks of chips won
+or lost.
+
 ## The gate
 
 `npm run gate --workspace @calliope/bots` plays each sharp preset against each

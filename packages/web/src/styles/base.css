@@ -729,6 +729,19 @@ html[data-input='pad'] [data-pad-editing]:focus {
   font-variation-settings: 'opsz' 72;
 }
 
+/* Play solo and Trainer: two equal buttons under the deal button, one click each. */
+.practice {
+  gap: var(--s-2);
+}
+
+.practice-buttons {
+  flex-wrap: nowrap;
+}
+
+.practice-buttons .btn {
+  flex: 1 1 0;
+}
+
 .code-input {
   text-transform: uppercase;
   letter-spacing: 0.3em;

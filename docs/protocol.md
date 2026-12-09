@@ -15,13 +15,13 @@ A session is a random token. The browser gets it as an httpOnly cookie `calliope
 | PATCH | `/api/me` | `{ name }` | `{ user }` |
 | POST | `/api/me/phrase` | `{ phrase? }` | `{ phrase }` (random when omitted) |
 | GET | `/api/me/rooms` | | rooms the player is still part of, for the "back to your game" banner |
-| GET | `/api/stats/me` | | lifetime stats and past nights |
+| GET | `/api/stats/me?mode=` | | `{ mode, totals, nights }`: lifetime stats and past nights for one kind of table, `friends` (the default), `solo` or `trainer`, which count apart |
 | GET | `/api/me/templates` | | `{ templates }`, the identity's saved table setups, by name |
 | POST | `/api/me/templates` | `{ name, settings }` | `{ id }`. 409 `template-exists` on a name in use, 409 `templates-full` past 20 |
 | PUT | `/api/me/templates/:id` | `{ name?, settings? }` | `{ ok }`. 404 when it is not the asker's |
 | DELETE | `/api/me/templates/:id` | | `{ ok }` |
 | GET | `/api/variants` | | the registered poker variants |
-| POST | `/api/rooms` | `{ name?, password?, settings? }` | `{ code, joinUrl }` |
+| POST | `/api/rooms` | `{ name?, password?, settings?, mode? }` | `{ code, joinUrl }`. A practice `mode` starts the table at once, see below |
 
 `joinUrl`, here and in `RoomView`, is relative (`/r/CODE`) unless the operator set `PUBLIC_URL`. A self-hosted server cannot know whether people reach it by LAN address, hostname or proxy, so it declines to guess and the client resolves the link against the address it is already on.
 | GET | `/api/rooms/:code` | | public info for the join screen |
@@ -69,6 +69,46 @@ carries `{ expiresAt }` so the client can warn. At that point a lobby is cancell
 nobody connected are closed the same way. `abandonedHours` applies to every
 table, exempt or not: one nobody has had open for that long is closed too.
 
+### Practice tables
+
+`POST /api/rooms` with `mode: 'solo'` or `mode: 'trainer'` starts a practice
+table in one step (`RoomManager.startPractice`): six-handed no-limit hold'em,
+nothing wild, no clock and no money (`practiceSettings` in
+`packages/shared/src/practice.ts`), the caller in seat 0 and five sharp bots
+(`PRACTICE_BOT_STYLES`), and the first hand on its way before the call returns.
+Every other field is ignored. The trainer gives 60 seconds a decision, solo 30.
+
+- Anyone with an identity may start one. `HOST_KEY` and `openTo` do not apply.
+- They have a quota of their own, `maxPracticeTablesPerPerson` in the policy
+  (default 2, on an open server too), counted per identity over live practice
+  tables, with four times that per address since a household shares one, apart from the friends' table limits; the owner and
+  admins are exempt. A refusal is 429 `too-many-practice` (or `too-fast`, past
+  20 in an hour from one address). Practice tables do not count as public
+  tables in use and have no `maxTableMinutes`; the idle rules close them once
+  left empty.
+- A second request for the same mode while the first is still running, or up to
+  ten seconds after it, returns the same table rather than opening another.
+- If any step fails, the half-made table is removed from Redis and memory and
+  its Postgres row stamped `cancelled_at`, so it holds no quota and does not
+  come back on a restart.
+- A practice table is its owner's alone. `GET /api/rooms/:code`,
+  `POST /api/rooms/:code/join`, `GET /api/rooms/:code/hands`,
+  `GET /api/rooms/:code/hands/:number` and `GET /api/rooms/:code/report` answer
+  anyone else (signed in or not) exactly as they answer a code that was never
+  used: 404 `no-room`, an empty hand list, 404 `no-hand`, 404 `no-report`. The
+  websocket closes on them with `no-room` and **4004**. The check uses the mode
+  and host written when the room was made: the live room while it is held, and
+  `rooms.mode` and `rooms.host_id` in Postgres after, so it holds for archived
+  nights too. Friends' tables are unchanged: anyone with the code may read them.
+- A trainer table keeps to what the coach supports, the same as sharp
+  (`sharpFitsTable`): hold'em locked, nothing wild, no-limit or fixed limit. A
+  `set-settings` that leaves that is refused with `trainer-settings`. A solo
+  table may be changed to anything; its sharp bots then play as classic bots,
+  as at any table.
+- At the table, hands are dealt only while the owner is seated with chips and
+  not sitting out, the host role cannot be handed over (`practice`), and
+  `fill-bots` seats sharp while the settings suit it.
+
 Nothing else is restricted. Anyone may still create an identity, join a room by
 code or link, take a seat and play. `GET /api/instance` returns `restricted`
 (only the owner and admins may open tables) and, on a public server, `limits`
@@ -110,7 +150,7 @@ Host commands: `start`, `pause`, `deal`, `set-settings { settings }`, `add-bot {
 { type: 'pong', now }
 ```
 
-`RoomView` (see `packages/shared/src/protocol.ts`) carries the room phase, settings, the redacted table, the viewer's own status (`me`), members and their connection state, the buy-in ledger, the night clock, the current level, the current action deadline, the last settled hand, and the night report once the night has ended.
+`RoomView` (see `packages/shared/src/protocol.ts`) carries the room's `mode` (`friends`, `solo` or `trainer`, see below), the room phase, settings, the redacted table, the viewer's own status (`me`), members and their connection state, the buy-in ledger, the night clock, the current level, the current action deadline, the last settled hand, and the night report once the night has ended.
 
 ### The clock
 
@@ -123,6 +163,15 @@ The night is measured in **playing time**, not wall time, so a pause does not bu
 Stakes only ever change **between hands**. The ladder is generated from the room's base stakes with `levelLadder()` in `@calliope/shared`, the same pure function the server uses, so a client preview cannot disagree with what actually gets dealt.
 
 Bet and raise amounts are "to" totals for the street, the same numbers `legalActions()` from `@calliope/engine` produces. Clients should compute legal actions locally with that function and the snapshot; the server validates every action with the same code.
+
+## Room modes
+
+Every room has a `mode` (`packages/shared/src/mode.ts`): `friends` for a table
+shared by code, as every table was before practice, and `solo` or `trainer` for
+a practice table. It is written once, when the room is created, to the Redis
+record and to `rooms.mode` in Postgres, and never changes. A Redis record saved
+before modes existed is read as `friends`, and so are old Postgres rows, through
+the column's default.
 
 ## Room phases
 

@@ -292,6 +292,14 @@ again, and two turns in the same hand must both ring. The live region announces
 "Your turn" as it always has, and the stamp is `aria-hidden`, so a screen reader
 hears it once rather than twice.
 
+### 4.2d The coach (trainer tables)
+
+A trainer table has a coach: one line under the game strip, `--paper-2` with a hairline under it, 32px tall whether the coach is open or folded. It reads, in `--t-small` and `--ink-2`, "COACH  sharp would **call 40** · equity 41%, price 25%" at your turn (the figures drop on the narrowest phones), "hand 12: 2 spots where you and sharp differed" after a hand, and "advice comes at your turn" otherwise. A chevron at its right end opens and folds it; each device remembers which, and a phone starts folded because the felt needs the room.
+
+Opened on a screen 1024px wide or more, its body heads the rail at the table's right, above the hand log, so it never covers a seat, the board or the pot; where the log is folded away, or the screen is under 1200px and has no log, the rail comes out for the coach alone (headed "coach") and goes again when the coach folds. The felt keeps at least 724px, the least at which the board clears the side seats of the six-handed practice table. On anything narrower (a phone, a phone on its side, a window under 1024px) the body drops over the top of the felt instead (a band across a phone, a 440px slip at the right otherwise). It is never over your own cards or the action bar, which stay the loudest things on screen. At your turn it says what sharp would do in display italic ("Sharp would fold."), one or two plain sentences of why, then a ruled pair of facts: your equity against the hands each opponent is read to hold ("Garamond, top 15% of hands (raised)"), and the price ("20 to call into 70: needs 22%", or "checking is free"). After each hand it lists the decisions where your move (fold, check, call, or a bet or raise of any size) differed from sharp's, each with the reason. A micro line says that equity is a share of the pot at showdown, not a count of chips, and that the review lives in the page and a refresh loses it. The coach never claims chips or value lost.
+
+The coach's code is its own chunk, loaded only at trainer tables, and its sums run in a Web Worker from your own seat's view of the table (the same `BetInput` a bot gets), so it sees nothing you cannot.
+
 ### 4.3 Board and pot
 
 Board cards are dealt left to right into fixed slots (5 for community games; stud and draw show no board and the row collapses). Between hands the slots follow the game the table is set to, so they do not come and go. Pot is a small caps label above a large tabular number. Side pots are listed under the main pot as "SIDE 320 · 180" in `--t-small`. When betting is open, the current street's bets are shown at each seat and are not yet in the pot; at street end they slide in. The chips already in the pot lie beside the number as a small pile (§5), on its left, or over it where the middle is too narrow for both, and stay on the felt until the pot is pushed to the winner.
@@ -349,6 +357,10 @@ The most important component. Three primary controls, always in the same order, 
 ### Landing
 
 Title "Calliope Poker" at `--t-display` with a printed ornament above it. Two actions: "Deal a new table" and "Join with a code" (six-character input, uppercase, auto-advances). Below, a single line of `--t-small`: "Rooms are private. No accounts, just a name for the evening."
+
+Under "Deal a new table" sit **Play solo** and **Trainer**, two equal outline buttons on one line, with one micro line under them: "Hold'em against five bots, just you. The trainer adds a coach for every decision." Each is one click to a table already dealing; there is no form. "Deal a new table" stays the single red action, because a night with friends is what the app is for. On a server where only its hosts open tables, the practice buttons still show under the note that says so: anyone with a name may practise.
+
+At a practice table the room code in the top bar is replaced by a plain small caps "solo" or "trainer", and the menu has no "Invite someone": there is nobody to share it with.
 
 ### Identity
 

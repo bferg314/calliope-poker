@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   betInputFromView, getVariant, labelInSentence, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
-import { SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
+import { isPractice, SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
 import { Board, Pot } from '../components/Board.js';
 import { Card } from '../components/Card.js';
 import { readingOrder } from '../handOrder.js';
@@ -30,6 +30,9 @@ import type { Ahead } from '../preActions.js';
 import { WildSelect } from '../components/WildSelect.js';
 import { useChipFlights, useDealFromDeck } from '../tableMotion.js';
 
+/** The trainer's coach, in a chunk of its own that only a trainer table loads. */
+const CoachPanel = lazy(() => import('../coach/CoachPanel.js'));
+
 /**
  * How the table is laid out, decided once here and handed to CSS as
  * `data-layout` so the two can never disagree (docs/design.md §4):
@@ -49,6 +52,25 @@ const LAYOUT_QUERIES: [TableLayout, string][] = [
 function currentLayout(): TableLayout {
   for (const [layout, q] of LAYOUT_QUERIES) if (window.matchMedia(q).matches) return layout;
   return 'phone';
+}
+
+/** Wide enough for the hand log's rail beside the table (the rail's own CSS uses the same width). */
+const RAIL_QUERY = '(min-width: 1200px)';
+/**
+ * Wide enough for the coach to take a rail of its own: the felt keeps at least
+ * 724px, the least at which the board clears a 6-handed table's side seats.
+ */
+const COACH_RAIL_QUERY = '(min-width: 1024px)';
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = (): void => setMatches(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [query]);
+  return matches;
 }
 
 function useTableLayout(): TableLayout {
@@ -242,6 +264,10 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const confirm = useConfirm();
   const layout = useTableLayout();
   const wide = layout === 'wide';
+  const railed = useMedia(RAIL_QUERY);
+  const coachRailFits = useMedia(COACH_RAIL_QUERY);
+  const [coachSide, setCoachSide] = useState<HTMLDivElement | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
   const [tableAreaRef, area] = useSize();
   const [betSlot, setBetSlot] = useState<HTMLDivElement | null>(null);
   const [noteSlot, setNoteSlot] = useState<HTMLDivElement | null>(null);
@@ -478,6 +504,13 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     })) socket.send({ type: 'rebuy' });
   };
   const isHost = !!me?.isHost;
+  /** A solo or trainer table: one person and the bots, with nothing to share. */
+  const practice = isPractice(room.mode);
+  // At a trainer table 1024px wide or more, the opened coach takes the top of the rail beside the felt, never covering it.
+  // The log itself shows only where the screen is wide enough for it.
+  const coachInRail = room.mode === 'trainer' && coachRailFits && wide && coachOpen;
+  const showLog = railed && logOpen;
+  const railOpen = showLog || coachInRail;
   const n = table.seats.length;
   const viewer = mySeat ?? 0;
   const denoms = room.settings.chips.denominations;
@@ -533,6 +566,8 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   // Out of chips, the next thing to do is buy back in, so it goes where the
   // buttons are rather than in a corner of the seat.
   const canRebuyNow = !!me?.canRebuy && mySeat !== null && table.seats[mySeat]?.stack === 0 && !legal;
+  // A practice table deals only while its owner is in (the server holds the next hand).
+  const ownerWaitedOn = practice && mySeat !== null && (!!table.seats[mySeat]?.sittingOut || table.seats[mySeat]?.stack === 0);
   const canDeal = isHost && room.phase === 'playing' && !hand && !room.settings.autoDeal && seatedWithChips >= 2;
   // A public table the server will close soon says so, well before it happens.
   const closesIn = room.serverLimit ? room.serverLimit.expiresAt - now : null;
@@ -555,6 +590,8 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
           : room.phase === 'playing' && !hand
             ? seatedWithChips < 2
               ? 'waiting for a second player'
+              : ownerWaitedOn
+                ? table.seats[mySeat!]?.sittingOut ? 'dealing waits until you sit back in' : 'dealing waits for your re-buy'
               : room.settings.autoDeal
                 ? 'shuffling'
                 : isHost ? 'deal when you are ready' : 'waiting for the host to deal'
@@ -576,14 +613,19 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     <div className="table-screen" data-layout={layout} ref={screenRef}>
       <header className="table-top">
         <Link to="/" className="brand">Calliope</Link>
-        <button
-          className="room-code smallcaps room-code-button hit"
-          onClick={() => void copyLink()}
-          title="Copy the join link"
-          aria-label={`Room ${room.code}. Copy the join link.`}
-        >
-          {room.code}
-        </button>
+        {practice ? (
+          // A practice table is nobody else's to join, so its code is not a link to hand out.
+          <span className="room-code smallcaps">{room.mode === 'trainer' ? 'trainer' : 'solo'}</span>
+        ) : (
+          <button
+            className="room-code smallcaps room-code-button hit"
+            onClick={() => void copyLink()}
+            title="Copy the join link"
+            aria-label={`Room ${room.code}. Copy the join link.`}
+          >
+            {room.code}
+          </button>
+        )}
         {clockLeft !== null && (
           <span
             className={`clock ${room.phase === 'final-hand' ? 'final' : ''}`}
@@ -745,14 +787,14 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
               <div onClick={(e) => e.stopPropagation()}>
                 <ThemePicker compact />
               </div>
-              <button className="btn" onClick={() => void showInvite()}>Invite someone</button>
+              {!practice && <button className="btn" onClick={() => void showInvite()}>Invite someone</button>}
               <Link to="/me" className="btn">My profile</Link>
             </div>
           )}
         </div>
       </header>
 
-      <div className={`table-layout ${logOpen ? '' : 'log-closed'}`}>
+      <div className={`table-layout ${railed || coachInRail ? 'railed' : ''} ${railOpen ? '' : 'log-closed'}`}>
         <div className="table-column">
           {/* The strip heads the table's own column, so the game's name sits over the table's middle. */}
           <div className="table-head">
@@ -761,6 +803,12 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
               <button type="button" className="btn btn-quiet btn-small log-open" onClick={() => toggleLog(true)} aria-label="Show the hand log" title="Show the hand log">
                 <Icon name="chevron-left" /> log
               </button>
+            )}
+            {room.mode === 'trainer' && (
+              // The placeholder holds the coach's line, so the table does not move when it arrives.
+              <Suspense fallback={<div className="coach"><div className="coach-line" /></div>}>
+                <CoachPanel room={room} rail={coachRailFits && wide} side={coachInRail ? coachSide : null} onOpenChange={setCoachOpen} />
+              </Suspense>
             )}
           </div>
           <div className={`table-main ${layout === 'short' ? 'side-by-side' : ''}`}>
@@ -869,15 +917,19 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
           </div>
         </div>
 
-        {logOpen && (
+        {railOpen && (
           <aside className="hand-rail">
             <div className="rail-head">
-              <span className="label">this hand</span>
-              <button type="button" className="btn btn-quiet btn-small" onClick={() => toggleLog(false)} aria-label="Hide the hand log" title="Hide the hand log">
-                <Icon name="chevron-right" />
-              </button>
+              <span className="label">{showLog ? 'this hand' : 'coach'}</span>
+              {showLog && (
+                <button type="button" className="btn btn-quiet btn-small" onClick={() => toggleLog(false)} aria-label="Hide the hand log" title="Hide the hand log">
+                  <Icon name="chevron-right" />
+                </button>
+              )}
             </div>
             <div className="rail-body">
+              {coachInRail && <div className="coach-side" ref={setCoachSide} />}
+              {showLog && (<>
               {hand ? (
                 <div>
                   <div className="italic">{variant?.name}</div>
@@ -901,6 +953,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                   ))}
                 </>
               )}
+              </>)}
             </div>
           </aside>
         )}

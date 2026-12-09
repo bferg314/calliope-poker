@@ -7,7 +7,8 @@
   "license": "MIT",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./coach": "./src/sharp/coach.ts"
   },
   "scripts": {
     "test": "vitest run",

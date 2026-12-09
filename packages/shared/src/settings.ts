@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LEVELS_OFF, levelScheduleSchema, type LevelStakes } from './levels.js';
+import { roomModeSchema } from './mode.js';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
@@ -115,6 +116,11 @@ export const createRoomSchema = z.object({
   name: nameSchema.optional(),
   password: z.string().max(64).optional(),
   settings: roomSettingsPatchSchema.optional(),
+  /**
+   * A friends' table when absent. A practice mode skips the lobby: the server
+   * seats the opener and the bots and starts dealing, ignoring the fields above.
+   */
+  mode: roomModeSchema.optional(),
 });
 
 /** The stakes a night starts at: level 0 of the ladder. */

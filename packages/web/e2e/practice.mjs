@@ -1,0 +1,178 @@
+// Checks the two practice entries on the landing page, solo and trainer:
+//   1. "Play solo" is one click into a dealing hold'em table against five bots,
+//      with nothing to share (no invite, no join link on the code)
+//   2. a double click lands on one table, not two
+//   3. someone else opening the table's address is told there is no such table,
+//      and cannot read its hands or report either
+//   4. "Trainer" is one click into a trainer table, also on a server where only
+//      hosts may open friends' tables (run with a HOST_KEY server for that)
+//   5. the trainer's coach: a panel under the game strip with advice at your
+//      turn, folded away and back, and the review after a hand
+//   BASE=http://localhost:3000 OUT=./shots EXE=/path/to/chrome node e2e/practice.mjs
+import { chromium } from 'playwright';
+import path from 'node:path';
+
+const BASE = process.env.BASE ?? 'http://localhost:3000';
+const OUT = process.env.OUT ?? '.';
+const SECONDS = Number(process.env.SECONDS ?? 90);
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+let failures = 0;
+const check = (label, ok, detail = '') => {
+  log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ` — ${detail}` : ''}`);
+  if (!ok) failures++;
+};
+
+const browser = await chromium.launch({
+  channel: process.env.CHANNEL || undefined,
+  executablePath: process.env.EXE || undefined,
+  headless: true,
+});
+
+async function newPlayer(viewport = { width: 1280, height: 860 }) {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => { log('PAGEERROR', e.message); failures++; });
+  await page.goto(BASE + '/');
+  await page.getByRole('button', { name: 'Sit down' }).click();
+  await page.waitForSelector('.ticket');
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await page.getByRole('button', { name: 'Play solo' }).waitFor();
+  return { context, page };
+}
+
+const codeOf = (page) => page.url().split('/r/')[1];
+
+/** End the practice table this page is at, so repeated runs do not fill the practice quota. */
+async function endNight(page) {
+  await page.locator('.menu-wrap > button').click();
+  await page.locator('.menu').getByRole('button', { name: 'End the night' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'End the night' }).click();
+}
+
+// ---- 1. play solo ----
+const { page } = await newPlayer();
+check('the landing page offers Play solo and Trainer', (await page.getByRole('button', { name: 'Trainer', exact: true }).count()) === 1);
+await page.screenshot({ path: path.join(OUT, 'practice-landing.png') });
+await page.getByRole('button', { name: 'Play solo' }).click();
+await page.waitForSelector('.table-screen');
+const solo = codeOf(page);
+log('solo table', solo);
+check('it goes straight to the table, with five bots', (await page.locator('.seat').count()) === 5);
+check('the top bar says solo, not a code to share', (await page.locator('.room-code').innerText()).toLowerCase() === 'solo'
+  && (await page.locator('.room-code-button').count()) === 0);
+await page.locator('.menu-wrap > button').click();
+check('the menu has no invite', (await page.getByRole('button', { name: 'Invite someone' }).count()) === 0);
+await page.locator('.menu-wrap > button').click();
+await page.waitForFunction(() => document.querySelectorAll('.own-seat .cards .card-pick').length === 2, null, { timeout: 20_000 });
+check('a hand is dealt without anyone pressing deal', true);
+check('there is no coach at a solo table', (await page.locator('.coach').count()) === 0);
+await page.screenshot({ path: path.join(OUT, 'practice-solo.png') });
+
+// ---- 2. a double click ----
+{
+  const { context, page: p2 } = await newPlayer();
+  await p2.getByRole('button', { name: 'Play solo' }).dblclick();
+  await p2.waitForSelector('.table-screen');
+  const rooms = await p2.evaluate(async () => (await (await fetch('/api/me/rooms')).json()).rooms);
+  check('a double click opens one table', rooms.length === 1, `${rooms.length} open`);
+  await endNight(p2);
+  await context.close();
+}
+
+// ---- 3. nobody else gets in ----
+{
+  const { context, page: stranger } = await newPlayer();
+  await stranger.goto(`${BASE}/r/${solo}`);
+  await stranger.getByRole('heading', { name: 'No table here' }).waitFor({ timeout: 10_000 });
+  check('someone else at the address is told there is no table', true);
+  const status = await stranger.evaluate(async (code) => {
+    const get = async (p) => (await fetch(p)).status;
+    const hands = await (await fetch(`/api/rooms/${code}/hands`)).json();
+    return { info: await get(`/api/rooms/${code}`), hand: await get(`/api/rooms/${code}/hands/1`), report: await get(`/api/rooms/${code}/report`), hands: hands.length };
+  }, solo);
+  check('nor can they read its hands or report', status.info === 404 && status.hand === 404 && status.report === 404 && status.hands === 0, JSON.stringify(status));
+  await context.close();
+}
+
+// ---- 4. trainer ----
+await page.goto(`${BASE}/r/${solo}`);
+await page.waitForSelector('.table-screen');
+await endNight(page);
+await page.goto(BASE + '/');
+await page.getByRole('button', { name: 'Trainer', exact: true }).click();
+await page.waitForSelector('.table-screen');
+log('trainer table', codeOf(page));
+check('Trainer goes straight to a table, with five bots', (await page.locator('.seat').count()) === 5);
+check('the top bar says trainer', (await page.locator('.room-code').innerText()).toLowerCase() === 'trainer');
+
+// ---- 5. the coach ----
+const coach = page.locator('.coach');
+// The panel's own line, not the placeholder that holds its place while its chunk loads.
+await page.locator('.coach-line .label').waitFor({ timeout: 10_000 });
+check('the trainer table has a coach', (await coach.count()) === 1);
+const open = async () => { if ((await coach.getAttribute('data-open')) !== 'true') await page.locator('.coach-toggle').click(); };
+const fold = async () => { if ((await coach.getAttribute('data-open')) === 'true') await page.locator('.coach-toggle').click(); };
+await open();
+// Play by the coach's word for a while: check or call whenever it is our turn.
+const deadline = Date.now() + SECONDS * 1000;
+let advised = 0;
+let reviewed = false;
+let differed = false;
+let hands = 0;
+let lastHand = null;
+while (Date.now() < deadline && !(advised >= 2 && reviewed)) {
+  const turn = await page.locator('.action-bar .btn').filter({ hasText: /^(check|call)/i }).first();
+  if ((await page.locator('.coach-advice').count()) === 1 && (await turn.isEnabled().catch(() => false))) {
+    const text = await page.locator('.coach-advice').innerText();
+    if (/sharp would/i.test(text)) {
+      advised++;
+      if (advised === 1) {
+        check('the coach gives equity, the price and what sharp would do', /equity/i.test(text) && /sharp would/i.test(text), text.replace(/\s+/g, ' ').slice(0, 160));
+        check('and claims nothing about chips lost', !/lose|lost|ev\b|value lost/i.test(text));
+        await page.screenshot({ path: path.join(OUT, 'practice-trainer-open.png') });
+      }
+      // Fold when sharp would not, so the review has a difference to list.
+      const foldButton = page.locator('.action-bar').getByRole('button', { name: 'Fold', exact: true });
+      if (!differed && /sharp would (call|raise|bet)/i.test(text) && (await foldButton.count())) {
+        await foldButton.click();
+        differed = true;
+      } else {
+        await turn.click();
+      }
+      await page.waitForTimeout(400);
+      continue;
+    }
+  }
+  const n = await page.locator('.hand-count').innerText().catch(() => '');
+  if (n !== lastHand) { hands++; lastHand = n; }
+  if ((await page.locator('.coach-review').count()) === 1) reviewed = true;
+  await page.waitForTimeout(250);
+}
+check('the coach advised at our turns', advised >= 2, `${advised} decisions`);
+check('the review after a hand shows', reviewed);
+// The opened coach's body is in the rail on a wide screen, under its line on a phone.
+check('the review says a refresh loses it', reviewed && (await page.locator('.coach-body').innerText()).includes('refresh'));
+{
+  const r = await page.evaluate(() => {
+    const box = (el) => el.getBoundingClientRect();
+    const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    const body = document.querySelector('.coach-body');
+    if (!body) return { covered: ['no coach body'] };
+    const covered = [...document.querySelectorAll('.seat, .board, .pot, .own-seat, .action-bar')].filter((e) => hit(box(body), box(e))).map((e) => e.className);
+    return { covered };
+  });
+  check('on a desktop the opened coach covers no seat, the board or the pot', r.covered.length === 0, JSON.stringify(r.covered));
+}
+await page.screenshot({ path: path.join(OUT, 'practice-trainer-review.png') });
+await fold();
+check('the coach folds away to one line', (await page.locator('.coach-body').count()) === 0);
+await page.screenshot({ path: path.join(OUT, 'practice-trainer-folded.png') });
+await page.reload();
+await page.locator('.coach-line .label').waitFor();
+check('and stays folded on this device', (await coach.getAttribute('data-open')) !== 'true');
+await open();
+await endNight(page);
+
+await browser.close();
+log(failures ? `${failures} failure(s)` : 'all good');
+process.exit(failures ? 1 : 0);

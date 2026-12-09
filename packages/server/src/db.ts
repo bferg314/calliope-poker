@@ -1,6 +1,6 @@
 import postgres from 'postgres';
 import type { HandSummary, } from '@calliope/engine';
-import type { AdminKeyView, InstancePolicy, NightReport, TableTemplate } from '@calliope/shared';
+import type { AdminKeyView, InstancePolicy, NightReport, RoomMode, TableTemplate } from '@calliope/shared';
 
 export type Sql = ReturnType<typeof postgres>;
 
@@ -86,6 +86,9 @@ CREATE TABLE IF NOT EXISTS rooms (
 -- For databases created before a table could be cancelled. It has to come after
 -- the CREATE above, or a fresh database fails here before the table exists.
 ALTER TABLE rooms ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
+-- Friends' table or practice (solo, trainer). A constant default fills old rows
+-- without rewriting them, and every room written since states its mode.
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'friends';
 
 CREATE TABLE IF NOT EXISTS room_players (
   room_code text NOT NULL REFERENCES rooms(code) ON DELETE CASCADE,
@@ -285,10 +288,10 @@ export class Db {
     return rows.length > 0;
   }
 
-  async insertRoom(room: { code: string; name: string; hostId: string; createdAt: number; settings: unknown }): Promise<void> {
+  async insertRoom(room: { code: string; name: string; mode: RoomMode; hostId: string; createdAt: number; settings: unknown }): Promise<void> {
     await this.sql`
-      INSERT INTO rooms (code, name, host_id, created_at, settings)
-      VALUES (${room.code}, ${room.name}, ${room.hostId}, ${new Date(room.createdAt)}, ${this.sql.json(room.settings as never)})
+      INSERT INTO rooms (code, name, mode, host_id, created_at, settings)
+      VALUES (${room.code}, ${room.name}, ${room.mode}, ${room.hostId}, ${new Date(room.createdAt)}, ${this.sql.json(room.settings as never)})
       ON CONFLICT (code) DO NOTHING`;
   }
 
@@ -340,19 +343,30 @@ export class Db {
     return rows.map((r) => r.summary);
   }
 
+  /** Who a room belongs to and what kind it is, as written when it was made; null for a code never used. */
+  async roomAccess(code: string): Promise<{ mode: RoomMode; hostId: string } | null> {
+    const rows = await this.sql<{ mode: RoomMode; host_id: string }[]>`SELECT mode, host_id FROM rooms WHERE code = ${code}`;
+    return rows[0] ? { mode: rows[0].mode, hostId: rows[0].host_id } : null;
+  }
+
   async roomReport(code: string): Promise<NightReport | null> {
     const rows = await this.sql<{ report: NightReport | null }[]>`SELECT report FROM rooms WHERE code = ${code}`;
     return rows[0]?.report ?? null;
   }
 
-  async lifetimeStats(userId: string): Promise<{
+  /**
+   * One kind of table's totals and recent nights: friends' tables, solo or
+   * trainer, which count apart. Hands follow their room's mode through the
+   * same join, so nothing about a hand is stored twice.
+   */
+  async lifetimeStats(userId: string, mode: RoomMode = 'friends'): Promise<{
     nights: { code: string; name: string; endedAt: Date; net: number; finalStack: number; totalIn: number; handsPlayed: number }[];
     totals: { nights: number; net: number; handsPlayed: number; handsWon: number; showdownsSeen: number; showdownsWon: number; vpipHands: number; biggestPotWon: number };
   }> {
     const nights = await this.sql<{ code: string; name: string; endedAt: Date; net: number; finalStack: number; totalIn: number; handsPlayed: number }[]>`
       SELECT r.code, r.name, r.ended_at AS "endedAt", rp.net, rp.final_stack AS "finalStack", rp.total_in AS "totalIn", rp.hands_played AS "handsPlayed"
       FROM room_players rp JOIN rooms r ON r.code = rp.room_code
-      WHERE rp.user_id = ${userId} AND r.ended_at IS NOT NULL
+      WHERE rp.user_id = ${userId} AND r.ended_at IS NOT NULL AND r.mode = ${mode}
       ORDER BY r.ended_at DESC LIMIT 100`;
     const totals = await this.sql<{ nights: number; net: number; handsPlayed: number; handsWon: number; showdownsSeen: number; showdownsWon: number; vpipHands: number; biggestPotWon: number }[]>`
       SELECT count(*)::int AS nights, coalesce(sum(net),0)::int AS net, coalesce(sum(hands_played),0)::int AS "handsPlayed",
@@ -360,7 +374,7 @@ export class Db {
         coalesce(sum(showdowns_won),0)::int AS "showdownsWon", coalesce(sum(vpip_hands),0)::int AS "vpipHands",
         coalesce(max(biggest_pot_won),0)::int AS "biggestPotWon"
       FROM room_players rp JOIN rooms r ON r.code = rp.room_code
-      WHERE rp.user_id = ${userId} AND r.ended_at IS NOT NULL`;
+      WHERE rp.user_id = ${userId} AND r.ended_at IS NOT NULL AND r.mode = ${mode}`;
     return { nights, totals: totals[0]! };
   }
 

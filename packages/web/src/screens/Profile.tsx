@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { RoomMode } from '@calliope/shared';
 import { api, ApiError } from '../api.js';
 import { DeckPicker } from '../components/DeckPicker.js';
 import { useConfirm } from '../components/Modal.js';
@@ -16,18 +17,29 @@ interface Stats {
   totals: { nights: number; net: number; handsPlayed: number; handsWon: number; showdownsSeen: number; showdownsWon: number; vpipHands: number; biggestPotWon: number };
 }
 
+/** The three kinds of table count apart, so a night against bots never mixes with one among friends. */
+const STATS_MODES: { mode: RoomMode; label: string; none: string }[] = [
+  { mode: 'friends', label: 'With friends', none: 'No finished nights yet.' },
+  { mode: 'solo', label: 'Solo', none: 'No finished solo sessions yet.' },
+  { mode: 'trainer', label: 'Trainer', none: 'No finished trainer sessions yet.' },
+];
+
 export function Profile(): JSX.Element {
   const { user, rename, setPhrase, logout } = useSession();
   const confirm = useConfirm();
   const { navigate } = useRouter();
   const [name, setName] = useState(user?.name ?? '');
   const [stats, setStats] = useState<Stats | null>(null);
+  const [statsMode, setStatsMode] = useState<RoomMode>('friends');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api<Stats>('GET', '/api/stats/me').then(setStats).catch(() => setStats(null));
-  }, []);
+    let live = true;
+    setStats(null);
+    api<Stats>('GET', `/api/stats/me?mode=${statsMode}`).then((s) => { if (live) setStats(s); }).catch(() => { if (live) setStats(null); });
+    return () => { live = false; };
+  }, [statsMode]);
 
   if (!user) return <div className="page" />;
 
@@ -118,10 +130,24 @@ export function Profile(): JSX.Element {
 
         <div className="settings-section">
           <h3>Lifetime</h3>
+          <div className="row stats-modes" role="tablist" aria-label="Which tables">
+            {STATS_MODES.map((m) => (
+              <button
+                key={m.mode}
+                type="button"
+                role="tab"
+                aria-selected={m.mode === statsMode}
+                className={`btn btn-small ${m.mode === statsMode ? 'btn-ink' : 'btn-quiet'}`}
+                onClick={() => setStatsMode(m.mode)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
           {t && t.nights > 0 ? (
             <>
               <div className="report-cards">
-                <div className="report-card"><div className="label">nights</div><div className="big num">{t.nights}</div></div>
+                <div className="report-card"><div className="label">{statsMode === 'friends' ? 'nights' : 'sessions'}</div><div className="big num">{t.nights}</div></div>
                 <div className="report-card"><div className="label">net chips</div><div className={`big num ${t.net > 0 ? 'pos' : t.net < 0 ? 'neg' : ''}`}>{fmtSigned(t.net)}</div></div>
                 <div className="report-card"><div className="label">hands</div><div className="big num">{fmt(t.handsPlayed)}</div><div className="micro">{t.handsWon} won · played {t.handsPlayed ? Math.round((t.vpipHands / t.handsPlayed) * 100) : 0}%</div></div>
                 <div className="report-card"><div className="label">showdowns</div><div className="big num">{t.showdownsWon}/{t.showdownsSeen}</div><div className="micro">biggest pot {fmt(t.biggestPotWon)}</div></div>
@@ -142,9 +168,9 @@ export function Profile(): JSX.Element {
                 </tbody>
               </table>
             </>
-          ) : (
-            <p className="muted">No finished nights yet.</p>
-          )}
+          ) : stats ? (
+            <p className="muted">{STATS_MODES.find((m) => m.mode === statsMode)!.none}</p>
+          ) : null}
         </div>
 
         {error && <div className="error">{error}</div>}

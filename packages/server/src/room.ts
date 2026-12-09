@@ -4,7 +4,7 @@ import {
   baseStakesOf, chipUnitOf, DEFAULT_ROOM_SETTINGS, ladderOptsOf, priceNight, roomSettingsSchema,
   ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, stakesForLevel,
   type BotPersonality, type LedgerEntry, type LevelStakes, type LevelView, type NightReport,
-  type ReportPlayer, type RoomPhase, type RoomSettings,
+  type ReportPlayer, type RoomMode, type RoomPhase, type RoomSettings,
 } from '@calliope/shared';
 
 export interface Member {
@@ -50,6 +50,11 @@ export interface RoomClock {
 export interface RoomRecord {
   code: string;
   name: string;
+  /**
+   * Friends' table or practice. Written at creation and never changed. Records
+   * saved before modes existed have none; `migrateClock` reads them as friends.
+   */
+  mode: RoomMode;
   hostId: string;
   passwordHash: string | null;
   createdAt: number;
@@ -128,12 +133,14 @@ export function newRoom(opts: {
   passwordHash?: string | null;
   settings?: Partial<RoomSettings>;
   quota?: RoomQuota | null;
+  mode?: RoomMode;
   now: number;
 }): RoomRecord {
   const settings: RoomSettings = { ...DEFAULT_ROOM_SETTINGS, ...(opts.settings ?? {}) };
   return {
     code: opts.code,
     name: opts.name?.trim() || `${opts.host.name}'s table`,
+    mode: opts.mode ?? 'friends',
     hostId: opts.host.id,
     passwordHash: opts.passwordHash ?? null,
     createdAt: opts.now,
@@ -366,6 +373,8 @@ export function migrateClock(r: RoomRecord, now: number): void {
   legacy.tickedAt ??= now;
   r.clock = legacy as RoomClock;
   r.hands ??= [];
+  // Every room saved before practice tables existed was a friends' table.
+  r.mode ??= 'friends';
   // Fills in `levels` for rooms saved before the schedule existed.
   r.settings = roomSettingsSchema.parse(r.settings);
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { RoomMode } from './mode.js';
 
 const minutes = (max: number) => z.number().int().positive().max(max).nullable();
 
@@ -25,6 +26,14 @@ export const instancePolicySchema = z.object({
    * connected to it for this many hours. Abandoned tables are not kept forever.
    */
   abandonedHours: z.number().int().positive().max(30 * 24).nullable(),
+  /**
+   * Live practice tables (solo or trainer) one identity may have open at once;
+   * one address may have four times as many, since a household shares one. Anyone with a name may start them, whoever may open
+   * friends' tables, and they count apart from those. The owner and admins
+   * are exempt, as they are from the other limits. Policies saved before
+   * practice tables existed read as the default.
+   */
+  maxPracticeTablesPerPerson: z.number().int().positive().max(20).default(2),
 });
 
 export type InstancePolicy = z.infer<typeof instancePolicySchema>;
@@ -37,6 +46,7 @@ export const DEFAULT_INSTANCE_POLICY: InstancePolicy = {
   lobbyIdleMinutes: 30,
   emptyIdleMinutes: 15,
   abandonedHours: 24,
+  maxPracticeTablesPerPerson: 2,
 };
 
 /** The policy on a server with no HOST_KEY: open, with nobody to set limits. */
@@ -48,6 +58,9 @@ export const OPEN_INSTANCE_POLICY: InstancePolicy = {
   lobbyIdleMinutes: null,
   emptyIdleMinutes: null,
   abandonedHours: null,
+  // Practice tables run sharp, which costs the server real work, so even an
+  // open server keeps them to a couple each.
+  maxPracticeTablesPerPerson: 2,
 };
 
 /** How many minutes before a public table closes its players are warned. */
@@ -67,6 +80,8 @@ export interface InstanceInfo {
     maxTableMinutes: number | null;
     maxTablesPerPerson: number;
   } | null;
+  /** Practice tables (solo or trainer) each person may have open at once. */
+  maxPracticeTablesPerPerson: number;
 }
 
 /** One live table, as the Server page lists it. */
@@ -83,6 +98,8 @@ export interface ServerTable {
   expiresAt: number | null;
   /** Opened by someone without a server role, so the limits apply. */
   public: boolean;
+  /** Friends' table, or a practice table that only its owner can open. */
+  mode: RoomMode;
   /** Since when nobody has had it open, or null while someone does. */
   emptySince: number | null;
 }

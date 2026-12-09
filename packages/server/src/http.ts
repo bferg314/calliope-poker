@@ -3,13 +3,13 @@ import { z } from 'zod';
 import { hasVariant, getVariant, listVariants, summaryFor, wildLabel, type HandSummary } from '@calliope/engine';
 import { randomUUID } from 'node:crypto';
 import {
-  createRoomSchema, instancePolicySchema, MAX_TEMPLATES, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
+  createRoomSchema, instancePolicySchema, isPractice, roomModeSchema, type PracticeMode, type RoomMode, MAX_TEMPLATES, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
   type HandDetail, type HandListItem,
 } from '@calliope/shared';
 import { hashSecret, verifySecret, Limiter, type Auth, type PublicUser } from './auth.js';
 import type { Db } from './db.js';
 import { RoomError, type RoomManager } from './manager.js';
-import { REFUSAL_STATUS, type TablePolicy } from './policy.js';
+import { REFUSAL_STATUS, type Refusal, type TablePolicy } from './policy.js';
 import { randomRoomCode } from './room.js';
 
 export interface Services {
@@ -26,6 +26,18 @@ declare module 'fastify' {
     user: PublicUser | null;
   }
 }
+
+/**
+ * Whether `user` may see a room at all: every friends' table, as before, and a
+ * practice table only by whoever started it. The host of a practice table
+ * never changes, so the host is its owner, live or archived.
+ */
+export function mayRead(room: { mode: RoomMode; hostId: string }, user: { id: string } | null): boolean {
+  return !isPractice(room.mode) || (user !== null && user.id === room.hostId);
+}
+
+/** A second click on a practice button this soon after the first lands on the same table. */
+const PRACTICE_DOUBLE_CLICK_MS = 10_000;
 
 function fail(reply: FastifyReply, status: number, code: string, message: string): FastifyReply {
   return reply.status(status).send({ error: { code, message } });
@@ -160,10 +172,12 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     return { rooms: s.manager.activeRoomsFor(user.id) };
   });
 
+  /** One kind of table at a time: friends' tables (the default), solo or trainer. */
   app.get('/api/stats/me', async (request, reply) => {
     const user = requireUser(request, reply);
     if (!user) return;
-    return s.db.lifetimeStats(user.id);
+    const { mode } = z.object({ mode: roomModeSchema.default('friends') }).parse(request.query ?? {});
+    return { mode, ...(await s.db.lifetimeStats(user.id, mode)) };
   });
 
   // ---- table templates: one identity's saved setups, private to it ----
@@ -214,10 +228,46 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
 
   // ---- rooms ----
 
+  /** Practice tables being started, by person and mode, so a double click joins the first. */
+  const startingPractice = new Map<string, Promise<{ code: string } | { refused: Refusal }>>();
+
+  /**
+   * One click into a practice table: admitted against its own quota, made,
+   * seated and dealing before this returns. A second click while the first is
+   * still on its way, or just after, gets the same table.
+   */
+  const startPractice = async (user: PublicUser, mode: PracticeMode, ip: string): Promise<{ code: string } | { refused: Refusal }> => {
+    const key = `${user.id}:${mode}`;
+    const inFlight = startingPractice.get(key);
+    if (inFlight) return inFlight;
+    const recent = s.manager.recentPractice(user.id, mode, Date.now(), PRACTICE_DOUBLE_CLICK_MS);
+    if (recent) return { code: recent.code };
+    const run = (async () => {
+      let code = randomRoomCode();
+      while (s.manager.rooms.has(code) || (await s.db.roomCodeExists(code))) code = randomRoomCode();
+      // No await between admit and startPractice's first step: the quota cannot be raced.
+      const admitted = s.policy.admitPractice(user, ip, s.manager.rooms.values());
+      if (typeof admitted === 'string') return { refused: admitted };
+      const record = await s.manager.startPractice(user, { mode, code, quota: admitted.quota });
+      return { code: record.code };
+    })();
+    startingPractice.set(key, run);
+    try {
+      return await run;
+    } finally {
+      startingPractice.delete(key);
+    }
+  };
+
   app.post('/api/rooms', async (request, reply) => {
     const user = requireUser(request, reply);
     if (!user) return;
     const body = createRoomSchema.parse(request.body ?? {});
+    if (isPractice(body.mode)) {
+      const result = await startPractice(user, body.mode, request.ip);
+      if ('refused' in result) return fail(reply, REFUSAL_STATUS[result.refused], result.refused, s.policy.refusalMessage(result.refused));
+      return { code: result.code, joinUrl: `${app.publicUrl}/r/${result.code}` };
+    }
     const passwordHash = body.password ? hashSecret(body.password) : null;
     // Codes are never reused, or a new night would be filed on top of an old one.
     let code = randomRoomCode();
@@ -238,7 +288,8 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
   app.get('/api/rooms/:code', async (request, reply) => {
     const code = roomCodeSchema.parse((request.params as { code: string }).code);
     const rt = s.manager.get(code);
-    if (!rt) return fail(reply, 404, 'no-room', 'No table with that code');
+    // A practice table is nobody else's business, not even that it exists.
+    if (!rt || !mayRead(rt.record, request.user)) return fail(reply, 404, 'no-room', 'No table with that code');
     return s.manager.publicInfo(rt, request.user?.id ?? null);
   });
 
@@ -248,7 +299,7 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     const code = roomCodeSchema.parse((request.params as { code: string }).code);
     const body = z.object({ password: z.string().max(64).optional() }).parse(request.body ?? {});
     const rt = s.manager.get(code);
-    if (!rt) return fail(reply, 404, 'no-room', 'No table with that code');
+    if (!rt || !mayRead(rt.record, user)) return fail(reply, 404, 'no-room', 'No table with that code');
     const r = rt.record;
     if (!r.members[user.id]) {
       if (r.phase === 'ended') return fail(reply, 410, 'ended', 'That night is over');
@@ -322,17 +373,34 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
   });
 
   /**
-   * A night's hands, from the live table while it is held and from the database
-   * after. Anyone with the code may read them, as anyone with it may read the
-   * report, so each hand goes out as the asker may see it: folded hands stay
-   * face down, except the asker's own.
+   * Whether the asker may read this table's records: anyone with the code for
+   * a friends' table, only the owner for a practice one. Decided from the
+   * live room while it is held and from Postgres after, by the mode and host
+   * written when the room was made.
    */
-  const handsOf = async (code: string): Promise<HandSummary[]> => s.manager.get(code)?.record.hands ?? (await s.db.roomHands(code));
+  const mayReadCode = async (code: string, user: PublicUser | null): Promise<boolean> => {
+    const live = s.manager.get(code)?.record;
+    const room = live ?? (await s.db.roomAccess(code));
+    // A code never used has nothing to read, which each route reports as it always has.
+    return !room || mayRead(room, user);
+  };
+
+  /**
+   * A night's hands, from the live table while it is held and from the database
+   * after. Anyone with the code may read a friends' table's, as anyone with it
+   * may read the report, so each hand goes out as the asker may see it: folded
+   * hands stay face down, except the asker's own. A practice table's are its
+   * owner's alone; anyone else is told what an unused code tells them.
+   */
+  const handsOf = async (code: string, user: PublicUser | null): Promise<HandSummary[]> => {
+    if (!(await mayReadCode(code, user))) return [];
+    return s.manager.get(code)?.record.hands ?? (await s.db.roomHands(code));
+  };
   const variantName = (id: string): string => (hasVariant(id) ? getVariant(id).name : id);
 
   app.get('/api/rooms/:code/hands', async (request): Promise<HandListItem[]> => {
     const code = roomCodeSchema.parse((request.params as { code: string }).code);
-    return (await handsOf(code)).map((h) => ({
+    return (await handsOf(code, request.user)).map((h) => ({
       number: h.number,
       variantId: h.variantId,
       variantName: variantName(h.variantId),
@@ -347,13 +415,14 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     const params = request.params as { code: string; number: string };
     const code = roomCodeSchema.parse(params.code);
     const number = z.coerce.number().int().positive().parse(params.number);
-    const hand = (await handsOf(code)).find((h) => h.number === number);
+    const hand = (await handsOf(code, request.user)).find((h) => h.number === number);
     if (!hand) return fail(reply, 404, 'no-hand', 'No such hand at that table');
     return { hand: summaryFor(hand, request.user?.id ?? null), variantName: variantName(hand.variantId) };
   });
 
   app.get('/api/rooms/:code/report', async (request, reply) => {
     const code = roomCodeSchema.parse((request.params as { code: string }).code);
+    if (!(await mayReadCode(code, request.user))) return fail(reply, 404, 'no-report', 'No report for that table yet');
     const rt = s.manager.get(code);
     const live = rt?.record.report ?? null;
     const report = live ?? (await s.db.roomReport(code));
