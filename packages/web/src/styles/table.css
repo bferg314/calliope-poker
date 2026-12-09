@@ -204,6 +204,19 @@
   flex-shrink: 0;
 }
 
+/* The game strip's row of the head, which the log's button is centred on. At a
+   trainer table the coach's line is a second row under it, and a button centred
+   on the whole head fell across the two, half under the coach's line. */
+.strip-row {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.strip-row > .game-strip {
+  flex: 1 1 auto;
+}
+
 /* Brings a folded-away hand log back. Only a wide screen has the log at all. */
 .table-head .log-open {
   display: none;
@@ -1703,6 +1716,9 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
 .railed .table-head {
   grid-area: head;
   display: flex;
+}
+.railed .table-head .strip-row {
+  flex: 1 1 auto;
 }
 .railed .table-head .game-strip {
   flex: 1 1 auto;
