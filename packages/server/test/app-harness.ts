@@ -38,7 +38,7 @@ export interface Harness {
   close(): Promise<void>;
 }
 
-export async function harness(opts: { policy?: Partial<InstancePolicy>; owned?: boolean } = {}): Promise<Harness> {
+export async function harness(opts: { policy?: Partial<InstancePolicy>; owned?: boolean; testMode?: boolean } = {}): Promise<Harness> {
   const db = new Map<string, StoredRoom>();
   const redis = new Map<string, RoomRecord>();
   const roles = new Map<string, PublicUser['serverRole']>();
@@ -90,6 +90,7 @@ export async function harness(opts: { policy?: Partial<InstancePolicy>; owned?: 
     manager,
     policy,
     sweep: async () => undefined,
+    testMode: opts.testMode ?? false,
   } as unknown as Services;
   const app = Fastify();
   await app.register(websocket);

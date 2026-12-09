@@ -32,7 +32,7 @@ async function unlockIfNeeded(page, base) {
   if (!ok) throw new Error('HOST_KEY was rejected by the server');
   // The app cached the old permission at load, so pick up the new one.
   await page.reload();
-  await page.waitForSelector('text=Deal a new table', { timeout: 10000 });
+  await page.waitForSelector('text=Open a table', { timeout: 10000 });
 }
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -47,7 +47,7 @@ await page.getByRole('button', { name: 'Sit down' }).click();
 await page.waitForSelector('.ticket');
 await page.getByRole('button', { name: 'Got it' }).click();
 await unlockIfNeeded(page, BASE);
-await page.getByRole('button', { name: 'Deal a new table' }).click();
+await page.getByRole('button', { name: 'Open a table' }).click();
 await page.getByRole('button', { name: 'Open the table' }).click();
 await page.waitForSelector('.seat-grid');
 const code = page.url().split('/r/')[1];

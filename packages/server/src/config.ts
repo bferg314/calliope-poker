@@ -24,7 +24,16 @@ export interface Config {
   webDist: string | null;
   /** Worker threads for costly bot decisions (BOT_WORKERS); 0 runs them inline. See bot-pool.ts. */
   botWorkers: number;
+  /**
+   * CALLIOPE_TEST_MODE=1, for browser tests on a throwaway server only: no limit
+   * on new names from one address, and a table's host may deal it from a seed
+   * (POST /api/test/rooms/:code/seed). Refused in production and on any address but loopback, so it can never be reached
+   * from outside the machine running the tests.
+   */
+  testMode: boolean;
 }
+
+const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
 
 // Production sits behind a Cloudflare Tunnel, which appends the real client
 // address to X-Forwarded-For. Trusting only the nearest hop makes request.ip
@@ -34,9 +43,13 @@ export const trustOneProxy = (_address: string, hop: number): boolean => hop ===
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const production = env.NODE_ENV === 'production';
+  const host = env.HOST ?? '0.0.0.0';
+  const testMode = env.CALLIOPE_TEST_MODE === '1';
+  if (testMode && production) throw new Error('CALLIOPE_TEST_MODE is for tests and cannot run with NODE_ENV=production');
+  if (testMode && !LOOPBACK.has(host)) throw new Error(`CALLIOPE_TEST_MODE needs HOST=127.0.0.1 (or ::1, localhost), not ${host}`);
   return {
     port: Number(env.PORT ?? 3000),
-    host: env.HOST ?? '0.0.0.0',
+    host,
     databaseUrl: env.DATABASE_URL ?? 'postgres://calliope:change-me@localhost:5432/calliope',
     redisUrl: env.REDIS_URL ?? 'redis://localhost:6379',
     publicUrl: (env.PUBLIC_URL ?? '').replace(/\/+$/, ''),
@@ -45,5 +58,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     production,
     webDist: env.WEB_DIST ?? (production ? new URL('../../web/dist', import.meta.url).pathname : null),
     botWorkers: poolSizeFrom(env.BOT_WORKERS),
+    testMode,
   };
 }

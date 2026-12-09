@@ -35,13 +35,13 @@ async function identify(p) {
   await p.getByRole('button', { name: 'Sit down' }).click();
   await p.waitForSelector('.ticket');
   await p.getByRole('button', { name: 'Got it' }).click();
-  await p.waitForSelector('text=Deal a new table');
+  await p.waitForSelector('text=Open a table');
 }
 
 /** A table with the viewer and three bots, dealt and playing. */
 async function openTable(p, { buyInValue } = {}) {
   await p.goto(BASE + '/');
-  await p.getByRole('button', { name: 'Deal a new table' }).click();
+  await p.getByRole('button', { name: 'Open a table' }).click();
   await p.getByRole('button', { name: 'Open the table' }).click();
   await p.waitForURL(/\/r\/[A-Z0-9]+/);
   await p.waitForSelector('.seat-grid');
@@ -90,9 +90,9 @@ async function playFor(p, ms) {
 
 async function endNight(p) {
   await p.locator('.menu-wrap button').first().click();
-  await p.getByRole('button', { name: 'End the night' }).click();
+  await p.getByRole('button', { name: 'End the session' }).click();
   await p.waitForSelector('dialog.modal[open]');
-  await p.locator('dialog.modal .modal-actions .btn').filter({ hasText: 'End the night' }).click();
+  await p.locator('dialog.modal .modal-actions .btn').filter({ hasText: 'End the session' }).click();
   // The night ends when the hand in progress does, and a player who stops
   // acting moves that hand along one thirty-second act clock per street,
   // because a timeout checks when it can rather than folding. Three streets

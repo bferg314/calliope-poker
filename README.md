@@ -2,7 +2,7 @@
 
 Self-hosted poker for a table of friends. Room codes and join links, dealer's choice between Hold'em, Omaha, Pineapple, Atomic Pineapple, Cincinnati, seven-card stud, Razz, five-card stud, five-card draw, 2-7 triple draw, Badugi, three-card poker, three-card draw and blind man's bluff, wild cards (jokers, deuces, one-eyed jacks or any rank), buy-ins and re-buys, blinds and antes that climb on a schedule, rule-based bots, solo practice and a trainer that coaches hold'em decisions against stronger bots, seven themes, keyboard and game-controller play, and a printed night report at the end.
 
-No accounts. Everyone gets a name for the evening and a five-word ticket that brings their record back another night, which they can copy or save to their phone as an image.
+No accounts. Everyone gets a name and a five-word ticket that brings their record back next time, on any device, which they can copy or save to their phone as an image.
 
 
 ![A hand of Texas Hold'em on a desktop browser](docs/screenshots/table-desktop.png)
@@ -19,7 +19,7 @@ hand.
 </tr>
 <tr>
 <td align="center"><em>A phone is a first-class seat</em></td>
-<td align="center"><em>Raise with presets or the slider</em></td>
+<td align="center"><em>Raise with presets, − and +, or the keypad</em></td>
 <td align="center"><em>Tap a card to throw it away</em></td>
 </tr>
 </table>
@@ -36,10 +36,10 @@ hand.
 </table>
 
 <p align="center">
-  <img src="docs/screenshots/night-report.png" alt="The night report: the winner and a ledger of everyone's night" width="72%">
+  <img src="docs/screenshots/night-report.png" alt="The report at the end of a session: the winner and a ledger of everyone's play" width="72%">
 </p>
 
-<p align="center"><em>Every night ends with a printed report: who won, what everybody put in and
+<p align="center"><em>Every session ends with a printed report: who won, what everybody put in and
 took out in chips and in cash, the biggest pot and the luckiest draw.</em></p>
 
 ## What this is, and is not
@@ -50,7 +50,7 @@ payment processing of any kind, and none is planned.
 
 Chips are just numbers. The one place real currency appears is the optional
 "a buy-in is worth" setting, which does nothing except price the chip counts in
-the end-of-night report, so everyone can see what their stack came to, the way
+the end-of-session report, so everyone can see what their stack came to, the way
 somebody would work it out on a napkin. Settling up happens between people, away
 from the software.
 
@@ -117,7 +117,7 @@ within limits. The key icon at the top of the page leads to the **Server** page:
     address, so a new name does not get around it).
   - *Each table lasts* (4 hours from when it was opened). Players see a warning
     in the last ten minutes. When time is up the hand being played finishes and
-    the night ends with its report, as if the host had ended it.
+    the session ends with its report, as if the host had ended it.
   - *Unstarted, closes after* (30 minutes) cancels a lobby nobody dealt in.
   - *Empty, closes after* (15 minutes) ends a table nobody has open in a browser.
 
@@ -125,7 +125,7 @@ within limits. The key icon at the top of the page leads to the **Server** page:
   tables already open. The settings are kept in Postgres and survive a restart.
 - **Every table.** *Abandoned, ends after* (24 hours) applies to all tables,
   yours and your admins' included: once nobody has had a table open that long,
-  the night ends with its report. After a restart the count starts again.
+  the session ends with its report. After a restart the count starts again.
 - **Live tables.** Every table on the server, who is at it, how long it has sat
   empty and when it closes, with a button to close any of them, and one to close
   every table nobody has open right now.
@@ -141,12 +141,12 @@ from Postgres.
 
 ## Starting over
 
-All state lives in the two containers: Postgres holds identities, finished nights
+All state lives in the two containers: Postgres holds identities, finished sessions
 and hand history; Redis holds the tables that are in play. The app also keeps live
 tables in memory, so **restart it after clearing Redis** or it will just write them
 back.
 
-**Wipe everything.** Deletes the volumes, so every identity, ticket, night and
+**Wipe everything.** Deletes the volumes, so every identity, ticket, session and
 hand is gone for good. Postgres rebuilds its schema on the next start.
 
 ```bash
@@ -162,7 +162,7 @@ docker compose exec redis redis-cli FLUSHALL
 docker compose restart app
 ```
 
-**Just clear the tables in play, keeping people and past nights.** Useful if a room
+**Just clear the tables in play, keeping people and past sessions.** Useful if a room
 is wedged.
 
 ```bash
@@ -177,7 +177,7 @@ identities it pointed at are gone. If you use a `HOST_KEY`, claim it again with
 To check what you have before deciding:
 
 ```bash
-docker compose exec postgres psql -U calliope -d calliope -c   "SELECT (SELECT count(*) FROM users) AS people, (SELECT count(*) FROM rooms WHERE ended_at IS NOT NULL) AS nights, (SELECT count(*) FROM hands) AS hands;"
+docker compose exec postgres psql -U calliope -d calliope -c   "SELECT (SELECT count(*) FROM users) AS people, (SELECT count(*) FROM rooms WHERE ended_at IS NOT NULL) AS sessions, (SELECT count(*) FROM hands) AS hands;"
 ```
 
 ## Disk space
@@ -224,7 +224,7 @@ npm run e2e:lobby-and-sharing --workspace @calliope/web # unsaved settings, canc
 npm run e2e:turn-notification --workspace @calliope/web # the turn stamp and the bell
 npm run e2e:night-report --workspace @calliope/web      # the report, and the payouts on it
 npm run e2e:layout --workspace @calliope/web            # every game at every screen size: overlaps, tap targets, card sizes
-npm run e2e:controller --workspace @calliope/web        # a whole night on a (fake) game controller, and every control reachable
+npm run e2e:controller --workspace @calliope/web        # a whole session on a (fake) game controller, and every control reachable
 ```
 
 The walkthroughs open tables, so against a host-only server pass the same
@@ -248,7 +248,7 @@ docs/variants.md  how to add a poker variant
 docs/protocol.md  HTTP and websocket reference
 ```
 
-The night's clock counts playing time rather than wall time, so pausing the table stops both the time limit and the blind schedule, and a server restart mid-night brings the room back paused rather than burning the clock.
+A session's clock counts playing time rather than wall time, so pausing the table stops both the time limit and the blind schedule, and a server restart mid-session brings the room back paused rather than burning the clock.
 
 The engine is a reducer: `reduce(state, event)` returns a new state and a list of effects. It never does I/O, so every hand can be replayed from its event log and every rule has a unit test. The server holds each room in memory, writes a snapshot to Redis after every change, and restores rooms on start, so a restart mid-hand is survivable. Finished hands and night reports go to Postgres for statistics.
 
@@ -261,6 +261,8 @@ See `docs/variants.md`. A variant is mostly a list of streets; the engine handle
 MIT. See `LICENSE`.
 
 The project also redistributes the EFF short wordlist (CC BY 4.0) and two fonts
-under the SIL Open Font License. Those are credited in `NOTICE.md`, with the full
+under the SIL Open Font License, and the landing page's two illustrations, which
+are not under the MIT licence and in which no copyright is claimed. Those are
+credited in `NOTICE.md`, with the full
 font license texts in `licenses/`. Keep both files with the code if you fork or
 repackage it.

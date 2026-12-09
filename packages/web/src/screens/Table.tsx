@@ -3,6 +3,7 @@ import {
   betInputFromView, getVariant, labelInSentence, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
 import { isPractice, SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
+import { spotFrom } from '../betSizing.js';
 import { Board, Pot } from '../components/Board.js';
 import { Card } from '../components/Card.js';
 import { readingOrder } from '../handOrder.js';
@@ -321,6 +322,19 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   // keeps its slots (or has none, for stud and draw) and nothing moves.
   const mode = room.settings.variantMode;
   const tableVariant = variant ?? (mode.kind === 'locked' ? getVariant(mode.variantId) : null);
+  // What the bet slip needs beyond the legal range: the bet it raises over and the player's own chips.
+  const betSpot = useMemo(() => {
+    if (!legal || !hand || !variant || mySeat === null) return null;
+    return spotFrom(legal, {
+      currentBet: hand.round.currentBet,
+      streetBet: hand.players[mySeat]?.streetBet ?? 0,
+      stack: table.seats[mySeat]?.stack ?? 0,
+      betting: hand.betting,
+      family: variant.family,
+      forcedBets: variant.forcedBets,
+      streetIndex: hand.streetIndex,
+    });
+  }, [legal, hand, variant, mySeat, table]);
   const boardSlots = tableVariant ? tableVariant.streets.reduce((a, s) => a + (s.deal.community ?? 0), 0) : 5;
   const drawSpec = variant && hand?.stage === 'discarding' ? variant.streets[hand.streetIndex]?.draw ?? null : null;
   const myDraw = drawSpec && hand?.round.actor === mySeat && mySeat !== null ? drawSpec : null;
@@ -379,7 +393,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     seenPhase.current = room.phase;
     if (room.phase === 'final-hand' && was !== 'final-hand') {
       setLastHandPop(true);
-      setAnnounce('Last hand of the night');
+      setAnnounce('Last hand');
     }
   }, [room.phase]);
 
@@ -582,7 +596,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     : levelUp
       ? `stakes are up: ${levelUp}`
       : room.phase === 'final-hand'
-        ? 'last hand of the night'
+        ? 'last hand'
         : closingSoon
           ? `the server closes this table in ${fmtDuration(Math.max(0, closesIn!))}`
         : room.phase === 'paused'
@@ -629,7 +643,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
         {clockLeft !== null && (
           <span
             className={`clock ${room.phase === 'final-hand' ? 'final' : ''}`}
-            title={room.clock.running ? 'Time left tonight' : 'Paused'}
+            title={room.clock.running ? 'Time left' : 'Paused'}
             style={room.clock.running ? undefined : { opacity: 0.6 }}
           >
             {room.phase === 'final-hand' ? 'last hand' : fmtDuration(clockLeft)}
@@ -767,19 +781,19 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                     className="btn"
                     onClick={() => void (async () => {
                       if (await confirm({
-                        title: 'End the night?',
+                        title: 'End the session?',
                         body: (
                           <p>
-                            {hand ? 'The hand in progress finishes first, then the' : 'The'} night report is worked out and the
+                            {hand ? 'The hand in progress finishes first, then the' : 'The'} results are worked out and the
                             table closes. Nobody can play another hand afterwards.
                           </p>
                         ),
-                        confirmLabel: 'End the night',
+                        confirmLabel: 'End the session',
                         tone: 'danger',
                       })) socket.send({ type: 'host', command: { kind: 'end-night' } });
                     })()}
                   >
-                    End the night
+                    End the session
                   </button>
                 </>
               )}
@@ -903,7 +917,9 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                 turnKey={turnKey}
                 onAction={send}
                 confirmFold={confirmFold}
+                spot={betSpot}
                 panelHost={betSlot}
+                footed={layout === 'phone'}
                 noteHost={noteSlot}
                 primary={
                   canRebuyNow

@@ -33,7 +33,7 @@ async function unlockIfNeeded(page, base) {
   if (!ok) throw new Error('HOST_KEY was rejected by the server');
   // The app cached the old permission at load, so pick up the new one.
   await page.reload();
-  await page.waitForSelector('text=Deal a new table', { timeout: 10000 });
+  await page.waitForSelector('text=Open a table', { timeout: 10000 });
 }
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -54,16 +54,16 @@ async function confirmModal(label) {
 }
 
 await page.goto(BASE + '/');
-await page.waitForSelector('text=A name for the evening');
+await page.waitForSelector('text=Choose a name');
 await page.screenshot({ path: out('01-identity.png') });
 await page.getByRole('button', { name: 'Sit down' }).click();
 await page.waitForSelector('.ticket');
 await page.screenshot({ path: out('02-ticket.png') });
 await page.getByRole('button', { name: 'Got it' }).click();
 await unlockIfNeeded(page, BASE);
-await page.waitForSelector('text=Deal a new table');
+await page.waitForSelector('text=Open a table');
 await page.screenshot({ path: out('03-landing.png') });
-await page.getByRole('button', { name: 'Deal a new table' }).click();
+await page.getByRole('button', { name: 'Open a table' }).click();
 await page.getByRole('button', { name: 'Open the table' }).click();
 await page.waitForURL(/\/r\/[A-Z0-9]+/);
 await page.waitForSelector('.seat-grid');
@@ -164,10 +164,10 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
 if (await page.locator('dialog.modal[open]').count()) throw new Error('Escape did not close the dialog');
 
-// End the night for real.
+// End the session for real.
 await page.locator('.menu-wrap button').first().click();
-await page.getByRole('button', { name: 'End the night' }).click();
-await confirmModal('End the night');
+await page.getByRole('button', { name: 'End the session' }).click();
+await confirmModal('End the session');
 // The night ends when the hand in progress does, and a seat that stops acting
 // moves it along one act clock per street, because a timeout checks rather
 // than folds. So call along until the report is up.

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Action, LegalActions } from '@calliope/engine';
 import { fmt } from '../format.js';
 import { BetPanel } from './BetPanel.js';
+import { isAllIn, type BetSpot } from '../betSizing.js';
 import { Icon } from './Icon.js';
 import { actionFor, currentKeys } from '../keys.js';
 import { arm, resolve, stillArmed, type Ahead, type Armed, type PreKind } from '../preActions.js';
@@ -13,6 +14,8 @@ interface ActionBarProps {
   waitingFor: string | null;
   onAction: (a: Action) => void;
   confirmFold: boolean;
+  /** The player's spot for the bet slip: the bet it raises over and their own chips. */
+  spot?: BetSpot | null;
   /**
    * When it is not your turn but there is one thing for you to do (deal the
    * next hand, buy back in), it takes the bar's place at the bar's height.
@@ -36,14 +39,21 @@ interface ActionBarProps {
   ahead?: Ahead | null;
   /** Hand number and street, to tell whether a choice made earlier still applies. */
   turnKey?: string;
+  /**
+   * On a phone: while the slip is open, its "place the bet" and cancel take the
+   * place of Fold, Call and Raise, so less of it lies over the felt.
+   */
+  footed?: boolean;
 }
 
-export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, panelHost, noteHost, ahead = null, turnKey = '' }: ActionBarProps): JSX.Element {
+export function ActionBar({ legal, waitingFor, onAction, confirmFold, spot = null, primary, panelHost, noteHost, ahead = null, turnKey = '', footed = false }: ActionBarProps): JSX.Element {
   const note = (text: string): JSX.Element => {
     const el = <div className="pre-note" role="status"><span>{text}</span></div>;
     return noteHost ? createPortal(el, noteHost) : el;
   };
   const [betOpen, setBetOpen] = useState(false);
+  // The bar's row while a phone's slip is open: the slip's confirm and cancel go in it.
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   const [foldArmed, setFoldArmed] = useState(false);
   // Chosen on the profile page, so read once as the table opens.
   const [keys] = useState(currentKeys);
@@ -53,6 +63,11 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, p
   // the bar shows it going through rather than live buttons to press twice.
   const [sentOn, setSentOn] = useState<string | null>(null);
   const checkCallRef = useRef<HTMLButtonElement>(null);
+  const raiseRef = useRef<HTMLButtonElement>(null);
+  // The open slip's "place the bet", for the raise key and a controller's Y.
+  const confirmRef = useRef<(() => void) | null>(null);
+  // Set when the slip closes from under the player's focus, so focus comes back to the bar.
+  const refocus = useRef(false);
   const turnSig = legal ? `${turnKey}:${legal.seat}:${legal.toCall}` : null;
   const auto = legal && armed ? resolve(armed, turnKey, legal) : null;
 
@@ -105,9 +120,23 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, p
   };
 
   useEffect(() => {
+    if (document.activeElement?.closest('.bet-panel, .bet-foot')) refocus.current = true;
     setBetOpen(false);
     setFoldArmed(false);
   }, [legal?.seat, legal?.toCall, legal?.raise?.min]);
+
+  // A slip cancelled, or closed by the turn moving on, hands focus back to Raise, or to Check/Call if Raise is gone.
+  useEffect(() => {
+    if (betOpen || !refocus.current) return;
+    refocus.current = false;
+    const raiseBtn = raiseRef.current;
+    (raiseBtn && !raiseBtn.disabled ? raiseBtn : checkCallRef.current)?.focus({ preventScroll: true });
+  }, [betOpen, legal]);
+
+  const cancelSlip = (): void => {
+    refocus.current = true;
+    setBetOpen(false);
+  };
 
   const fold = (): void => {
     if (!legal) return;
@@ -118,9 +147,11 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, p
     if (!legal) return;
     onAction(legal.canCheck ? { type: 'check' } : { type: 'call' });
   };
+  // One legal size (fixed limit, a short stack's shove, a pot-limit cap at the minimum): no slip, the button does it.
+  const oneSize = !!legal?.raise && (legal.raise.fixed || legal.raise.min === legal.raise.max || !spot);
   const betRaise = (): void => {
     if (!legal?.raise) return;
-    if (legal.raise.fixed) onAction({ type: legal.raise.kind, to: legal.raise.min });
+    if (oneSize) onAction({ type: legal.raise.kind, to: legal.raise.min });
     else setBetOpen((o) => !o);
   };
 
@@ -135,11 +166,19 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, p
   }, []);
   onKeyRef.current = (e: KeyboardEvent): void => {
     if (!legal && !ahead) return;
+    // Already handled (the slip takes digits and its own keys first), a shortcut of the browser's, or a held key.
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.repeat) return;
     const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+    const typing = t instanceof HTMLInputElement ? !['range', 'checkbox', 'radio', 'button', 'submit'].includes(t.type) : !!t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+    if (typing) return;
     const act = actionFor(e, keys);
     if (!act) return;
     e.preventDefault();
+    // With the slip open, the raise key places the bet; fold and call wait until it is closed.
+    if (betOpen) {
+      if (act === 'raise') confirmRef.current?.();
+      return;
+    }
     if (legal && (auto || sentOn === turnSig)) return; // already done, as chosen
     // Before your turn the same keys set what you will do.
     if (!legal) toggle(act === 'fold' ? 'check-fold' : act);
@@ -213,38 +252,47 @@ export function ActionBar({ legal, waitingFor, onAction, confirmFold, primary, p
 
   const raise = legal.raise;
   const raiseLabel = raise
-    ? raise.fixed
-      ? raise.kind === 'bet' ? `Bet ${fmt(raise.min)}` : `Raise to ${fmt(raise.min)}`
+    ? oneSize
+      ? spot && isAllIn(spot, raise.min) ? `All in ${fmt(raise.min)}` : raise.kind === 'bet' ? `Bet ${fmt(raise.min)}` : `Raise to ${fmt(raise.min)}`
       : raise.kind === 'bet' ? 'Bet' : 'Raise'
     : 'Raise';
+
+  const slipOpen = betOpen && !!raise && !!spot && !oneSize;
+  const inFoot = slipOpen && footed;
 
   return (
     <div className="action-bar">
       {dropped && note(dropped)}
-      {betOpen && raise && !raise.fixed && (() => {
+      {slipOpen && raise && spot && (() => {
         const panel = (
           <BetPanel
-            legal={legal}
+            spot={spot}
             onConfirm={(to) => { setBetOpen(false); onAction({ type: raise.kind, to }); }}
-            onCancel={() => setBetOpen(false)}
+            onCancel={cancelSlip}
+            confirmRef={confirmRef}
+            foot={inFoot ? foot : undefined}
           />
         );
         return panelHost ? createPortal(panel, panelHost) : panel;
       })()}
-      <div className="buttons">
-        <button className="btn" onClick={fold} aria-label="Fold">
-          <span>{foldArmed ? 'Really fold?' : 'Fold'}</span>
-          <kbd>{keys.fold}</kbd>
-        </button>
-        <button ref={checkCallRef} className="btn btn-ink" onClick={checkCall}>
-          <span>{legal.canCheck ? 'Check' : `Call ${fmt(legal.callAmount)}`}</span>
-          <kbd>{keys.call}</kbd>
-        </button>
-        <button className="btn btn-red" onClick={betRaise} disabled={!raise} aria-expanded={betOpen}>
-          <span>{raiseLabel}{raise && !raise.fixed && <Icon name="chevron-right" />}</span>
-          <kbd>{keys.raise}</kbd>
-        </button>
-      </div>
+      {inFoot ? (
+        <div className="buttons bet-foot" ref={setFoot} />
+      ) : (
+        <div className="buttons">
+          <button className="btn" onClick={fold} aria-label="Fold">
+            <span>{foldArmed ? 'Really fold?' : 'Fold'}</span>
+            <kbd>{keys.fold}</kbd>
+          </button>
+          <button ref={checkCallRef} className="btn btn-ink" onClick={checkCall}>
+            <span>{legal.canCheck ? 'Check' : `Call ${fmt(legal.callAmount)}`}</span>
+            <kbd>{keys.call}</kbd>
+          </button>
+          <button ref={raiseRef} className="btn btn-red" onClick={betRaise} disabled={!raise} aria-expanded={oneSize ? undefined : betOpen}>
+            <span>{raiseLabel}{raise && !oneSize && <Icon name="chevron-right" />}</span>
+            <kbd>{keys.raise}</kbd>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -16,7 +16,7 @@ export function ReportSheet({ report, youId }: { report: NightReport; youId: str
     <div className="stack">
       <div className="report-hero">
         <div className="ornament">
-          <span className="italic">the night of {fmtDate(report.endedAt)}</span>
+          <span className="italic">{fmtDate(report.endedAt)}</span>
         </div>
         <h1>{report.roomName}</h1>
         {winner && winner.net > 0 ? (
@@ -28,7 +28,7 @@ export function ReportSheet({ report, youId }: { report: NightReport; youId: str
             </p>
           </>
         ) : (
-          <p className="muted">Nobody came out ahead. A rare and peaceful night.</p>
+          <p className="muted">Nobody came out ahead.</p>
         )}
       </div>
       <hr className="rule-double" />
@@ -39,7 +39,7 @@ export function ReportSheet({ report, youId }: { report: NightReport; youId: str
           <p className="micro">
             {fmtCash(you.cashIn, cash.currency)} in over {you.buyIns + you.rebuys} {you.buyIns + you.rebuys === 1 ? 'buy-in' : 'buy-ins'}
             {' · '}
-            {fmtCashSigned(you.cashNet, cash.currency)} on the night
+            {fmtCashSigned(you.cashNet, cash.currency)} for the session
           </p>
         </div>
       )}
@@ -167,11 +167,11 @@ export function Report({ room }: { room: RoomView }): JSX.Element {
     <div className="page page-narrow" style={{ maxWidth: 760 }}>
       <TopBar right={<span className="room-code smallcaps">{room.code}</span>} />
       <div style={{ paddingTop: 'var(--s-4)' }}>
-        {report ? <ReportSheet report={report} youId={room.me?.id ?? null} /> : <p className="muted">The night has ended.</p>}
+        {report ? <ReportSheet report={report} youId={room.me?.id ?? null} /> : <p className="muted">This session is over.</p>}
       </div>
       <HandHistory code={room.code} />
       <div className="row" style={{ paddingTop: 'var(--s-6)' }}>
-        <Link to="/" className="btn btn-ink">Another night</Link>
+        <Link to="/" className="btn btn-ink">Back to the start</Link>
         <Link to="/me" className="btn">My profile</Link>
       </div>
     </div>
@@ -191,7 +191,7 @@ export function FiledReport({ code, report, youId }: { code: string; report: Nig
       </div>
       <HandHistory code={code} />
       <div className="row" style={{ paddingTop: 'var(--s-6)' }}>
-        <Link to="/" className="btn btn-ink">Another night</Link>
+        <Link to="/" className="btn btn-ink">Back to the start</Link>
         <Link to="/me" className="btn">My profile</Link>
       </div>
     </div>

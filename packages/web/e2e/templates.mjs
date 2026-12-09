@@ -44,7 +44,7 @@ const noSideScroll = async (label) => {
 await identify(page);
 
 // ---- 1. keep a table's settings ----
-await page.getByRole('button', { name: 'Deal a new table' }).click();
+await page.getByRole('button', { name: 'Open a table' }).click();
 check('with no templates, the new-table form offers none', !(await page.getByLabel('Start from a template').count()));
 await page.getByRole('button', { name: 'Open the table' }).click();
 await page.waitForSelector('.seat-grid');
@@ -64,7 +64,7 @@ await page.screenshot({ path: path.join(OUT, 'templates-lobby.png'), fullPage: t
 
 // ---- 2. deal a table from it ----
 await page.goto(BASE + '/');
-await page.getByRole('button', { name: 'Deal a new table' }).click();
+await page.getByRole('button', { name: 'Open a table' }).click();
 const picker = page.getByLabel('Start from a template');
 await picker.waitFor();
 await picker.selectOption({ label: 'Friday' });
@@ -115,7 +115,7 @@ await page.getByText('None yet.').waitFor();
 check('deleting empties the list', true);
 
 await page.goto(BASE + '/');
-await page.getByRole('button', { name: 'Deal a new table' }).click();
+await page.getByRole('button', { name: 'Open a table' }).click();
 await page.waitForTimeout(500);
 check('and the new-table form goes back to standard settings', !(await page.getByLabel('Start from a template').count()));
 

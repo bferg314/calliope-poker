@@ -17,13 +17,19 @@
 //   - the table does not jump between hands.
 //
 // It also walks the landing page, lobby, profile and night report for overflow
-// and tap targets. Screenshots of everything go to OUT. Exits 1 on any failure.
+// and tap targets, and checks the landing page's art: the right image each side
+// of 560px, fitting the width, at most 48px under the top bar, with "Open a table" in view (and, on a host-only
+// server, the guest's landing before the audit unlocks, with the code field and
+// Join in view). Screenshots of everything go to OUT. Exits 1 on any failure.
 //
 // Needs the server running with WEB_DIST pointing at packages/web/dist (see README),
 // without a HOST_KEY (or with HOST_KEY set here too).
 //   BASE=http://localhost:3000 OUT=./shots EXE="C:/Program Files/Google/Chrome/Application/chrome.exe" node e2e/layout-audit.mjs
-// CHANNEL picks an installed browser instead of EXE. Narrow the run with
-// VARIANTS=holdem,stud7 COUNTS=8 VIEWPORTS=360x640,844x390.
+// SEED=calliope deals every table from a seed, on a server in test mode
+// (CALLIOPE_TEST_MODE=1), so a run is repeatable; deals.json records what each
+// table showed. CHANNEL picks an installed browser instead of EXE. Narrow the run with
+// VARIANTS=holdem,stud7 COUNTS=8 VIEWPORTS=360x640,844x390; VIEWPORTS also takes
+// the presets phones, tablet, desktop and all (VIEWPORTS=phones,1280x800).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,8 +44,47 @@ const list = (v, d) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : 
 const MAX_PLAYERS = { holdem: 8, omaha: 8, pineapple: 8, atomic: 8, cincinnati: 8, stud5: 8, stud7: 8, razz: 8, draw5: 6, draw27: 6, badugi: 6, three: 8, draw3: 8, bluff: 8 };
 const VARIANTS = list(process.env.VARIANTS, ['holdem', 'omaha', 'pineapple', 'atomic', 'cincinnati', 'stud5', 'stud7', 'razz', 'draw5', 'draw27', 'badugi', 'three', 'draw3', 'bluff']);
 const COUNTS = list(process.env.COUNTS, ['3', '6', '8']).map(Number);
-const VIEWPORTS = list(process.env.VIEWPORTS, ['360x640', '390x844', '412x915', '768x1024', '844x390', '1280x800', '1440x900', '1920x1080'])
-  .map((s) => { const [width, height] = s.split('x').map(Number); return { width, height, tag: s }; });
+// VIEWPORTS takes sizes and presets, mixed: `phones`, `tablet`, `desktop`, `all`.
+const VIEWPORT_PRESETS = {
+  phones: ['360x640', '390x844', '412x915', '844x390'],
+  tablet: ['768x1024'],
+  desktop: ['1280x800', '1440x900', '1920x1080'],
+};
+VIEWPORT_PRESETS.all = ['360x640', '390x844', '412x915', '768x1024', '844x390', '1280x800', '1440x900', '1920x1080'];
+function viewportOf(s) {
+  const [width, height] = s.split('x').map(Number);
+  if (!(width > 0 && height > 0)) throw new Error(`VIEWPORTS: "${s}" is neither WIDTHxHEIGHT nor one of ${Object.keys(VIEWPORT_PRESETS).join(', ')}`);
+  return { width, height, tag: s };
+}
+const VIEWPORTS = [...new Set(list(process.env.VIEWPORTS, ['all']).flatMap((v) => VIEWPORT_PRESETS[v] ?? [v]))].map(viewportOf);
+// SHARDS and SHARD split the games x table sizes across parallel runs (see
+// e2e/layout-shards.mjs). Each job keeps its place in the full grid, and jobs are
+// dealt out longest first (more seats, and atomic and Cincinnati, take longer),
+// each to the shard with the least work so far. Shard 0 also checks the landing
+// page, lobby, themes, profile and night report.
+const SHARDS = Math.max(1, Number(process.env.SHARDS ?? 1) || 1);
+const SHARD = Number(process.env.SHARD ?? 0) || 0;
+const JOBS = (() => {
+  const all = [];
+  VARIANTS.forEach((variant, vi) => COUNTS.forEach((players, ci) => {
+    if (players <= MAX_PLAYERS[variant]) all.push({ variant, players, index: vi * COUNTS.length + ci });
+  }));
+  const cost = (j) => j.players * (j.variant === 'atomic' || j.variant === 'cincinnati' ? 2 : 1);
+  const load = Array(SHARDS).fill(0);
+  const mine = [];
+  for (const j of [...all].sort((a, b) => cost(b) - cost(a) || a.index - b.index)) {
+    const k = load.indexOf(Math.min(...load));
+    load[k] += cost(j);
+    if (k === SHARD) mine.push(j);
+  }
+  return mine.sort((a, b) => a.index - b.index);
+})();
+const MAIN_SHARD = SHARD === 0;
+// SEED deals every table from `${SEED}:${variant}:${count}` (a server in test mode
+// only), and takes a fixed name, so a run plays the same hands every time.
+const SEED = process.env.SEED || '';
+// What each table showed at the audited street, to tell whether two seeded runs played the same.
+const deals = [];
 const THEMES = ['Felt', 'Paper & ink', 'Midnight', 'Noir', 'Oxblood', 'Lido', 'Royale'];
 
 const browser = await chromium.launch({
@@ -216,9 +261,76 @@ async function check(where, { table = false, shot = null } = {}) {
   return problems.length;
 }
 
+/**
+ * The landing page's plate, at the current size: what is wrong with it, if
+ * anything. `main` is the button whose bottom edge must be in view, or null.
+ */
+async function landingArt(main) {
+  try {
+    await page.waitForFunction(() => {
+      const i = document.querySelector('.landing-art img');
+      return !!i && i.complete && i.naturalWidth > 0 && !!i.currentSrc;
+    }, null, { timeout: 10000 });
+  } catch {
+    return ['the landing art did not load'];
+  }
+  // After a resize the browser picks the other image in its own time: give it a moment.
+  await page.waitForFunction(() => {
+    const i = document.querySelector('.landing-art img');
+    return i.complete && i.currentSrc.split('/').pop().startsWith(innerWidth >= 560 ? 'landing-crows-' : 'landing-rook-');
+  }, null, { timeout: 5000 }).catch(() => {});
+  return page.evaluate((mainName) => {
+    const out = [];
+    const img = document.querySelector('.landing-art img');
+    const b = img.getBoundingClientRect();
+    const wide = innerWidth >= 560;
+    const file = img.currentSrc.split('/').pop();
+    if (!file.startsWith(wide ? 'landing-crows-' : 'landing-rook-')) out.push(`the landing art is ${file}, not the ${wide ? 'four crows' : 'rook'}`);
+    if (b.left < 0 || b.right > innerWidth + 0.5) out.push(`the landing art runs off the side (${Math.round(b.left)} to ${Math.round(b.right)} of ${innerWidth})`);
+    if (document.documentElement.scrollWidth > innerWidth) out.push('the landing page scrolls sideways');
+    const ratio = b.width / b.height;
+    const natural = img.naturalWidth / img.naturalHeight;
+    if (Math.abs(ratio - natural) > 0.02) out.push(`the landing art is stretched (${ratio.toFixed(2)}, drawn at ${natural.toFixed(2)})`);
+    // The plate sits a fixed step under the top bar, not centred in a tall window.
+    const bar = document.querySelector('.topbar')?.getBoundingClientRect();
+    if (bar && !document.querySelector('.resume-banner, .resume')) {
+      const gap = Math.round(b.top - bar.bottom);
+      if (gap > 48) out.push(`the landing art floats ${gap}px under the top bar (at most 48)`);
+    }
+    if (mainName) {
+      const btn = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === mainName);
+      const r = btn?.getBoundingClientRect();
+      if (!r) out.push(`"${mainName}" is missing`);
+      else if (r.bottom > innerHeight) out.push(`"${mainName}" is below the fold (bottom ${Math.round(r.bottom)} of ${innerHeight})`);
+    }
+    return out;
+  }, main);
+}
+
 async function unlockIfNeeded() {
   const restricted = await page.evaluate(async (b) => (await (await fetch(b + '/api/instance')).json()).restricted, BASE);
   if (!restricted) return;
+  // A guest on a host-only server sees the plate over the explanation, before the
+  // audit unlocks: it must fit, and Join, Solo and Trainer must still be there.
+  if (MAIN_SHARD) {
+    for (const vp of [viewportOf('360x640'), viewportOf('390x664'), viewportOf('1280x800')]) {
+      await page.setViewportSize(vp);
+      const where = `landing art, host-only guest @${vp.tag}`;
+      for (const p of await landingArt(null)) fail(where, p);
+      for (const name of ['Join', 'Solo', 'Trainer']) {
+        if (!(await page.getByRole('button', { name, exact: true }).count())) fail(where, `no ${name} button`);
+      }
+      // A guest's way in is a code: the field and Join must be in view without scrolling.
+      const join = await page.evaluate(() => {
+        const field = document.querySelector('.code-input')?.getBoundingClientRect();
+        const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Join')?.getBoundingClientRect();
+        return field && btn ? Math.round(Math.max(field.bottom, btn.bottom)) : null;
+      });
+      if (join === null) fail(where, 'no code field');
+      else if (join > vp.height) fail(where, `the code field and Join are below the fold (bottom ${join} of ${vp.height})`);
+      await page.screenshot({ path: out(`landing-guest-${vp.tag}.png`) });
+    }
+  }
   const key = process.env.HOST_KEY;
   if (!key) throw new Error('This server is host-only. Set HOST_KEY to run the audit.');
   await page.evaluate(async ([b, k]) => fetch(b + '/api/auth/claim-host', {
@@ -230,9 +342,19 @@ async function unlockIfNeeded() {
 async function openTable(variant, players, checkLobby) {
   await page.setViewportSize({ width: 400, height: 780 });
   await page.goto(BASE + '/');
-  await page.getByRole('button', { name: 'Deal a new table' }).click();
+  await page.getByRole('button', { name: 'Open a table' }).click();
   await page.getByRole('button', { name: 'Open the table' }).click();
   await page.waitForSelector('.seat-grid');
+  if (SEED) {
+    // Before any bot sits, so names, seats, deals and the bots' play all follow from it.
+    const code = page.url().split('/r/')[1];
+    const seed = `${SEED}:${variant}:${players}`;
+    const res = await page.evaluate(async ([base, c, s]) => {
+      const r = await fetch(`${base}/api/test/rooms/${c}/seed`, { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ seed: s }) });
+      return `${r.status} ${await r.text()}`;
+    }, [BASE, code, seed]);
+    if (!res.startsWith('200')) throw new Error(`SEED: the server would not seed ${code} (${res}). Is it in test mode (CALLIOPE_TEST_MODE=1)?`);
+  }
   await page.locator('select.select').first().selectOption(variant);
   // Long enough that the table holds still while the audit resizes it.
   await page.getByLabel('seconds to act').fill('180');
@@ -295,6 +417,15 @@ async function playToLateStreet(where, variant) {
  * check or call. Calling everything sometimes calls a bot's all-in and loses,
  * so buy back in when out of chips, or no turn would ever come again.
  */
+/**
+ * Wait for the button just pressed to go, so the move has landed before the next
+ * look: otherwise a second press can land on the next street's button, play a
+ * street more than meant, and a seeded run would stop at another moment.
+ */
+async function gone(sel) {
+  await page.waitForFunction((q) => !document.querySelector(q), sel, { timeout: 3000 }).catch(() => {});
+}
+
 async function actOnce() {
   const rebuy = page.getByRole('button', { name: /^Re-buy [\d,]+ chips$/ });
   if (await rebuy.count()) {
@@ -307,11 +438,13 @@ async function actOnce() {
     const picks = page.locator('.card-pick:not([disabled])');
     if (!(await page.locator('.card-pick.tossed').count())) await picks.first().click().catch(() => {});
     await draw.first().click().catch(() => {});
+    await gone('.draw-buttons .draw-go');
     return true;
   }
   const call = page.locator('.action-bar .btn-ink:not([disabled])');
   if (await call.count()) {
     await call.first().click().catch(() => {});
+    await gone('.action-bar .btn-ink:not([disabled])');
     return true;
   }
   return false;
@@ -340,26 +473,57 @@ await page.getByRole('button', { name: 'Sit down' }).click();
 await page.waitForSelector('.ticket');
 await page.getByRole('button', { name: 'Got it' }).click();
 await unlockIfNeeded();
-await page.waitForSelector('text=Deal a new table');
-for (const vp of VIEWPORTS) {
+if (SEED) {
+  // The same name every run, since a name's width is part of the layout.
+  const res = await page.evaluate(async (base) => (await fetch(`${base}/api/me`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ name: 'Audit Quill' }),
+  })).status, BASE);
+  if (res !== 200) throw new Error(`SEED: could not take a fixed name (HTTP ${res})`);
+  await page.reload();
+}
+await page.waitForSelector('text=Open a table');
+for (const vp of MAIN_SHARD ? VIEWPORTS : []) {
   await page.setViewportSize(vp);
   await check(`landing @${vp.tag}`, { shot: `landing-${vp.tag}.png` });
+}
+// The landing plate: each viewport, plus the short phone 390x664 and both sides of
+// the switch at 560px. The art must have loaded the right image for its side, fit
+// the width, and leave "Open a table" in view on a clean landing.
+if (MAIN_SHARD) {
+  const sizes = [...VIEWPORTS];
+  for (const t of ['390x664', '559x800', '560x800']) if (!sizes.some((v) => v.tag === t)) sizes.push(viewportOf(t));
+  for (const vp of sizes) {
+    await page.setViewportSize(vp);
+    const where = `landing art @${vp.tag}`;
+    for (const p of await landingArt('Open a table')) fail(where, p);
+  }
 }
 
 // ---- Every game at every table size ----
 let lastCode = null;
-for (const variant of VARIANTS) {
-  for (const players of COUNTS) {
-    if (players > MAX_PLAYERS[variant]) continue;
+if (SHARDS > 1) log(`shard ${SHARD + 1} of ${SHARDS}: ${JOBS.map((j) => `${j.variant} ×${j.players}`).join(', ')}`);
+for (const { variant, players, index } of JOBS) {
+  {
     const where = `${variant} ×${players}`;
     log(where);
-    await openTable(variant, players, variant === VARIANTS[0] && players === COUNTS[0]);
+    await openTable(variant, players, MAIN_SHARD && index === JOBS[0].index);
     lastCode = page.url().split('/r/')[1];
     // Play at a different window size each time, so the turn stamp is checked at all of them.
-    const playAt = VIEWPORTS[(VARIANTS.indexOf(variant) * COUNTS.length + COUNTS.indexOf(players)) % VIEWPORTS.length];
+    const playAt = VIEWPORTS[index % VIEWPORTS.length];
     await page.setViewportSize(playAt);
     if (!(await playToLateStreet(`${where} @${playAt.tag}`, variant))) fail(where, `never reached a late street on our turn (${await stuckAt(`stuck-${variant}-${players}.png`)})`);
     await page.waitForTimeout(1800); // let the stamp lift
+    deals.push({ table: where, index, ...(await page.evaluate(() => {
+      const labels = (sel) => [...document.querySelectorAll(sel)].map((el) => el.getAttribute('aria-label') ?? '?');
+      return {
+        own: labels('.own-seat .card'),
+        board: labels('.board .card'),
+        // The name's own text, without the dealer button, which can still be on its way in.
+        seats: [...document.querySelectorAll('.table-area .seat-card')].map((el) => el.querySelector('.name > span')?.textContent?.trim() ?? 'open'),
+        pot: document.querySelector('.middle .pot .amount')?.textContent?.trim() ?? '',
+        hand: /hand (\d+)/.exec(document.body.textContent ?? '')?.[1] ?? '?',
+      };
+    })) });
     for (const vp of VIEWPORTS) {
       await page.setViewportSize(vp);
       await page.waitForTimeout(250);
@@ -372,17 +536,88 @@ for (const variant of VARIANTS) {
     await page.setViewportSize(phone);
     await page.waitForTimeout(250);
 
-    // The bet panel, opened: it may lie over the table, but must not squeeze it.
+    // The bet panel, opened, and with its keypad: it may lie over the table,
+    // but must not squeeze it, and every control in it is a finger wide and tall.
+    // On a phone upright (also at the heights Safari leaves an iPhone with its
+    // bars showing) it covers neither the board, the pot nor your own seat; with
+    // the keypad out on a short phone it may lie over the pot, as it says the
+    // pot itself. Seats it lies over, and the line under the pot ("140 on the
+    // table"), are reported, not failed. On its side too.
     const raise = page.locator('.action-bar .btn-red:not([disabled])[aria-expanded]');
-    if (await raise.count()) {
+    const iphones = [{ width: 390, height: 664, tag: '390x664' }, { width: 430, height: 746, tag: '430x746' }, { width: 390, height: 844, tag: '390x844' }];
+    const phoneRun = VIEWPORTS.some((v) => v.width < 500);
+    const slipViews = !phoneRun ? [] : [phone, ...iphones.filter((v) => !VIEWPORTS.some((w) => w.tag === v.tag)), ...VIEWPORTS.filter((v) => v.tag === '390x844'), VIEWPORTS.find((v) => v.width > v.height && v.height < 520)].filter(Boolean);
+    const slipCovers = () => page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect();
+      const shown = (el) => !!el && r(el).height > 0 && r(el).width > 0;
+      const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const slip = document.querySelector('.bet-panel');
+      if (!slip) return null;
+      const s = r(slip);
+      // The pot is its label and amount; the line under it ("140 on the table") is reported, not failed.
+      const over = (sel) => [...document.querySelectorAll(sel)].some((el) => shown(el) && hit(s, r(el)));
+      const parts = [['board', '.board .cards'], ['pot', '.middle .pot > .label, .middle .pot .pot-line'], ['own seat', '.own-seat'], ['action bar', '.action-bar']]
+        .filter(([, sel]) => over(sel)).map(([n]) => n);
+      if (over('.middle .pot .side')) parts.push('pot side line');
+      // How far the slip's top edge reaches into the pot's amount, for the accepted clip below.
+      const amount = document.querySelector('.middle .pot .pot-line .amount');
+      const clip = shown(amount) && hit(s, r(amount)) ? Math.round(r(amount).bottom - s.top) : 0;
+      const labelHit = over('.middle .pot > .label');
+      const seats = [...document.querySelectorAll('.table-area .seat-card')].filter((el) => shown(el) && hit(s, r(el)))
+        .map((el) => el.querySelector('.name')?.textContent?.trim() || 'open seat');
+      return { layout: document.querySelector('.table-screen')?.getAttribute('data-layout'), parts, seats, saysPot: !!slip.querySelector('.slip-pot'), clip, labelHit };
+    });
+    // The most the slip may clip off the bottom of the pot's amount before that fails.
+    // Accepted (Bryan, 2026-12-08): on a 360x640 phone at a full table the slip may
+    // cover up to 30px of it; every other size keeps 8px.
+    const POT_CLIP_PX = 8;
+    const POT_CLIP_SMALL_PX = 30;
+    const potClipLimit = () => {
+      const v = page.viewportSize();
+      return v && v.width === 360 && v.height === 640 ? POT_CLIP_SMALL_PX : POT_CLIP_PX;
+    };
+    const judgeSlip = async (at, keypad) => {
+      const c = await slipCovers();
+      if (!c) return;
+      if (c.seats.length) console.log(`  note: ${at} lies over ${c.seats.join(', ')}`);
+      if (c.layout !== 'phone') return;
+      for (const part of c.parts) {
+        if (part === 'pot side line') { console.log(`  note: ${at} lies over the line under the pot`); continue; }
+        if (part === 'pot' && keypad && c.saysPot) continue;
+        // Accepted (Bryan, 2026-12-08): on a short phone at a full table the slip may clip the
+        // bottom of the pot's amount, since the slip says the pot itself, as long as the label is clear.
+        const limit = potClipLimit();
+        if (part === 'pot' && c.saysPot && !c.labelHit && c.clip > 0 && c.clip <= limit) {
+          console.log(`  note: ${at} clips the pot's amount by ${c.clip}px (accepted up to ${limit}px; the slip says the pot)`);
+          continue;
+        }
+        if (part === 'pot') console.log(`  note: ${at} pot cover: amount clipped ${c.clip}px, label ${c.labelHit ? 'covered' : 'clear'}`);
+        fail(at, `the bet slip covers the ${part}`);
+      }
+    };
+    for (const vp of slipViews) {
+      if (!(await raise.count())) break;
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(250);
       await raise.first().click();
       await page.waitForTimeout(300);
-      if (await page.locator('.bet-panel').count()) {
-        await check(`${where} bet panel @${phone.tag}`, { table: true, shot: `bet-${variant}-${players}-${phone.tag}.png` });
-        await page.getByRole('button', { name: 'cancel' }).click();
-        await page.waitForTimeout(200);
-      }
+      if (!(await page.locator('.bet-panel').count())) continue;
+      await check(`${where} bet panel @${vp.tag}`, { table: true, shot: `bet-${variant}-${players}-${vp.tag}.png` });
+      await judgeSlip(`${where} bet panel @${vp.tag}`, false);
+      await page.locator('.bet-panel .amount-toggle').click();
+      await page.waitForTimeout(200);
+      await check(`${where} bet keypad @${vp.tag}`, { table: true, shot: `bet-keypad-${variant}-${players}-${vp.tag}.png` });
+      await judgeSlip(`${where} bet keypad @${vp.tag}`, true);
+      const small = await page.evaluate(() => [...document.querySelectorAll('.bet-panel button, .bet-panel [role=spinbutton], .bet-foot button')]
+        .map((el) => [el.getAttribute('aria-label') || el.textContent.trim(), el.getBoundingClientRect()])
+        .filter(([, r]) => r.width > 0 && (r.width < 43.5 || r.height < 43.5))
+        .map(([n, r]) => `${n} ${Math.round(r.width)}×${Math.round(r.height)}`));
+      for (const sm of small) fail(`${where} bet slip @${vp.tag}`, `under a finger's size: ${sm}`);
+      await page.locator('.bet-cancel').click();
+      await page.waitForTimeout(200);
     }
+    await page.setViewportSize(phone);
+    await page.waitForTimeout(250);
     const during = await tableRect();
     const until = Date.now() + 120_000;
     while (Date.now() < until && !(await page.locator('.result-line').count())) {
@@ -408,7 +643,7 @@ for (const variant of VARIANTS) {
 }
 
 // ---- Themes, on the last table ----
-if (lastCode) {
+if (lastCode && MAIN_SHARD) {
   for (const theme of THEMES) {
     await page.setViewportSize({ width: 400, height: 780 });
     await page.goto(`${BASE}/me`);
@@ -424,23 +659,23 @@ if (lastCode) {
 }
 
 // ---- Profile ----
-await page.goto(`${BASE}/me`);
-await page.waitForSelector('text=your profile');
-for (const vp of VIEWPORTS) {
+if (MAIN_SHARD) await page.goto(`${BASE}/me`);
+if (MAIN_SHARD) await page.waitForSelector('text=your profile');
+for (const vp of MAIN_SHARD ? VIEWPORTS : []) {
   await page.setViewportSize(vp);
   await check(`profile @${vp.tag}`, { shot: `profile-${vp.tag}.png` });
 }
 
 // ---- Night report, from the last table ----
-if (lastCode) {
+if (lastCode && MAIN_SHARD) {
   await page.setViewportSize({ width: 400, height: 780 });
   await page.goto(`${BASE}/r/${lastCode}`);
   await page.waitForSelector('.table-area');
   await page.locator('.menu-wrap button').first().click();
-  await page.getByRole('button', { name: 'End the night' }).click();
+  await page.getByRole('button', { name: 'End the session' }).click();
   await page.waitForSelector('dialog.modal[open]');
   await check('end-night dialog @400x780', { shot: 'dialog-400x780.png' });
-  await page.locator('dialog.modal .modal-actions .btn').filter({ hasText: 'End the night' }).click();
+  await page.locator('dialog.modal .modal-actions .btn').filter({ hasText: 'End the session' }).click();
   const endBy = Date.now() + 90_000;
   while (Date.now() < endBy && (await page.locator('.report-hero').count()) === 0) {
     await actOnce();
@@ -452,7 +687,7 @@ if (lastCode) {
       await check(`report @${vp.tag}`, { shot: `report-${vp.tag}.png` });
     }
   } else {
-    fail('report', 'the night never ended');
+    fail('report', 'the session never ended');
   }
 }
 
@@ -467,6 +702,7 @@ for (const f of failures) {
   byProblem.get(what).push(where);
 }
 fs.writeFileSync(out('layout-audit.json'), JSON.stringify(failures, null, 2));
+fs.writeFileSync(out('deals.json'), JSON.stringify(deals, null, 2));
 if (failures.length === 0) {
   log('layout audit passed');
 } else {

@@ -149,7 +149,7 @@ export async function ticketImage(words: string[], name: string): Promise<Blob |
   const leading = Math.round(set.size * 1.35);
   ctx.font = `500 14px ${UI}`;
   const note = [
-    ...wrapText(ctx, `Type these five words with the name ${name} to get your history back another night.`, CONTENT),
+    ...wrapText(ctx, `Type these five words with the name ${name} to get your history back, on this phone or any other.`, CONTENT),
     'Nobody can recover them for you.',
   ];
 

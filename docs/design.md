@@ -71,7 +71,7 @@ Scale (rem, base 16px):
 
 | Token | Size | Use |
 |---|---|---|
-| `--t-display` | 3.5 | Landing title, night-report winner |
+| `--t-display` | 3.5 | The report's winner |
 | `--t-h1` | 2.25 | Screen titles, the room code |
 | `--t-h2` | 1.5 | Section titles, the player's own name |
 | `--t-h3` | 1.25 | The player's own stack, the turn stamp on a phone |
@@ -102,7 +102,7 @@ Buttons come in three sizes: the action bar's (64px on a phone, 56px wide), the 
 
 ### Icons
 
-Few, and drawn like the rest of the page: `components/Icon.tsx` holds inline SVGs on a 24-unit grid, one 1.5 stroke in the current ink, square ends, no fills (chevrons, close, plus, check, copy, pencil, person, eye, and a ringed question mark for how to play). They sit on the text baseline at 16, 20 or 24px. The dealer button stays a printed "D" in a circle, because it is type. Text glyphs (▾ ▸ ×) are not used as icons.
+Few, and drawn like the rest of the page: `components/Icon.tsx` holds inline SVGs on a 24-unit grid, one 1.5 stroke in the current ink, square ends, no fills (chevrons, close, plus, minus, check, copy, pencil, person, eye, a keypad and a backspace for the bet slip, and a ringed question mark for how to play). They sit on the text baseline at 16, 20 or 24px. The dealer button stays a printed "D" in a circle, because it is type. Text glyphs (▾ ▸ ×) are not used as icons.
 
 ### Motion
 
@@ -177,7 +177,7 @@ Which layout is used is decided once, in `Table.tsx`, and handed to CSS as `data
 
 A horseshoe on a grid. Opponents run up the left column, across the top and down the right, clockwise from the player, so the first opponent to the player's left is at the bottom of the left column. Up to two opponents sit across the top; three to five put one in each side column; six or more put two in each. The board spans the row between the top seats and the side columns; the pot sits in the middle column between them, with the **stage** under it. Every seat has its own grid cell, so a seat can never land on the board or on another seat, whatever it holds.
 
-The table takes whatever height is left after the top bar, the strip, the player's own seat and the action bar, and none of those change height during a night (§4.2a, §4.4, §6), so the table does not move between turns or between hands. The board's cards are sized from what is left: 48–64px, smaller when two seats stand in each side column.
+The table takes whatever height is left after the top bar, the strip, the player's own seat and the action bar, and none of those change height during a session (§4.2a, §4.4, §6), so the table does not move between turns or between hands. The board's cards are sized from what is left: 48–64px, smaller when two seats stand in each side column.
 
 ### Wide (`wide`, 900px and up)
 
@@ -229,7 +229,7 @@ choosing.
 
 It is also where the table says what it is waiting on: "shuffling", "waiting for
 a second player", "waiting for the host to deal", "paused, and so is the clock",
-and, in `--red`, "last hand of the night" and "stakes are up: 10/20". These used
+and, in `--red`, "last hand" and "stakes are up: 10/20". These used
 to be bars of their own that pushed the table down every hand. The strip is
 always one line, with the note cut short rather than wrapped, so it never
 changes height.
@@ -284,7 +284,7 @@ themselves:
   rather than shipped as a sound file. Off is one tick away in the table menu,
   beside "confirm folds", and the choice is stored per device like the theme.
   Browsers hold audio shut until the page has been touched, so the first gesture
-  of the night unlocks it; otherwise the first bell, the one that matters most,
+  of the session unlocks it; otherwise the first bell, the one that matters most,
   would be the silent one.
 
 Both are edge-triggered on the turn itself: a redraw mid-turn must not ring
@@ -339,39 +339,58 @@ The most important component. Three primary controls, always in the same order, 
 
 ```
 ┌─────────────────────────────────────┐
-│ RAISE TO      [  120  ]  ← editable │
+│ RAISE TO   [−] [   120 ] [+] [⋮⋮⋮]  │
 │ ────────●──────────────────── slider│
-│ [MIN] [½ POT] [POT] [ALL IN]        │
+│ [MIN ] [⅓ POT] [½ POT] [POT] [ALL IN]│
+│ [ 20 ] [  73 ] [ 110 ] [220] [ 990  ]│
 │ [ CONFIRM RAISE TO 120 ]  [ cancel ]│
+│       puts in 110 · leaves 880       │
 └─────────────────────────────────────┘
 ```
 
-  The amount field is the primary control. The slider snaps to the big blind. Presets fill the field. Confirm is `--red` filled and states the exact amount. Fixed-limit games skip the panel entirely; the button reads "BET 10" / "RAISE TO 20" and acts immediately.
-- Keyboard: `F` fold, `C` check/call, `R` open bet panel by default, or `A S D`, `J K L` or any three letters or digits, chosen per device on the profile page (`keys.ts`). Before the player's turn the same keys set the choices above. Digits type into the amount, `Enter` confirm, `Esc` cancel. Shortcuts are printed in micro small caps under each button on desktop.
+  On a phone upright (`data-layout=phone`) the slip is smaller, because what lies over the felt must clear the board and the pot even at the height Safari leaves an iPhone with its bars showing. While it is open, "place the bet" and cancel take the action bar's place at the bar's height: place the bet over Fold and Call's two thirds, with the "puts in · leaves" line inside it, and cancel in Raise's third, so a double tap on Raise opens the slip and cancels it, never bets. Fold and Call are gone while it is open, not hidden. There is no slider (at 3px a stop it is not precise under a thumb; − and +, the presets and the keypad cover it), and the label under "raise to" says the pot in `--gold`, since on a short phone the keypad may lie over the felt's pot. The slip may lie over the side seats on a short phone; the layout audit reports that and fails a slip over the board, the pot (keypad aside) or your own seat.
+
+```
+│ RAISE TO   [−] [   120 ] [+] [⋮⋮⋮]  │   over the foot of the felt
+│ POT 220                              │
+│ [MIN ] [3×  ] [POT ] [ALL IN]        │
+├─────────────────────────────────────┤
+│ your cards, name and stack           │
+├─────────────────────────────────────┤
+│ [ RAISE TO 120          ] [ CANCEL ] │   in the bar's place
+│ [ puts in 110 · leaves 880]          │
+```
+
+  The amount is the primary control, and it is not a text field: a phone never raises its keyboard over the table. It is a `spinbutton` with − and + either side, each a big blind (held, they repeat, as a controller's D-pad does), and a keypad toggle after them. Tap the amount, or the toggle, and a keypad of two rows (1 to 6; 7, 8, 9, 0, ⌫ and Done) takes the place of the slider and presets, so the slip does not grow. A chosen amount reads as selected (`--ink` behind it): the next digit replaces it, and later digits add to it. The wheel steps the amount only while it has focus. The slider steps a big blind at a time from the minimum, with a last stop at the maximum even off that grid. Each preset says what it bets, its name over the amount, and fills the field; the one matching the amount is filled `--ink`. The presets follow the spot (`betSizing.ts`): before the flop in a blind game, 2½, 3 and 4 big blinds while nobody has raised and 3× the raise once someone has (with Pot); everywhere else ⅓, ½ and ¾ of the pot and Pot, where a raise to a share of the pot is the call plus that share of the pot after the call. Min is always first (Complete, facing a stud bring-in) and the last is All in, or Pot at a pot-limit cap that leaves chips behind: "all in" is only ever said when the whole stack goes in. A size the legal range would clamp, or one that repeats another, is left out. Confirm is `--red` filled and states the exact amount; a micro line under it says what the bet puts in and what it leaves behind. When only one size is legal (fixed limit, a short stack's shove, a pot-limit cap at the minimum) the panel is skipped; the button reads "BET 10", "RAISE TO 20" or "ALL IN 15" and acts at once.
+- Keyboard: `F` fold, `C` check/call, `R` open bet panel by default, or `A S D`, `J K L` or any three letters or digits, chosen per device on the profile page (`keys.ts`). Before the player's turn the same keys set the choices above. In the slip, focus starts on the amount: digits type it (even a digit that is one of the table keys), `Backspace` takes one off, the arrows step a big blind, `Page Up`/`Page Down` ten, `Home` is Min and `End` is the last preset; `Enter`, or the raise key again, places the bet (so `R ↑ ↑ R` raises two big blinds over the minimum), and `Esc` closes the keypad, then the slip, putting focus back on Raise. `Enter` on a focused button presses that button. While the slip is open the fold and call keys do nothing, and no table key acts on a held key's repeats. Shortcuts are printed in micro small caps under each button on desktop.
 - Keyboard while drawing (`drawKeys.ts`): `1`-`9` pick that card, counted left to right; the arrows walk the hand and `Space` picks the card you are on; `Enter` does what the draw button says (standing pat included); `Esc` puts everything back. On desktop each card carries its digit in its bottom-left corner, and Enter and Esc are printed under the draw buttons.
-- Controller (`gamepad.ts`, any pad the browser's Gamepad API knows, standard mapping): the D-pad or left stick moves focus to the nearest control in that direction (`padNav.ts`: controls in line first), on every screen. A presses; on a number, slider or list, A picks it up to change with the D-pad (ringed `--red`) and A again puts it down, as Enter. B goes back. X and Y fold and bet/raise by sending the player's own keys, so they work ahead of the turn too; while drawing, Y draws. LB/RB step a number by ten, Start opens the table menu, the right stick scrolls. While a pad is in use the page carries `data-input="pad"` and every focused control gets a 3px `--focus` ring; a pointer hands it back. When the turn comes, focus goes to Check/Call; when the draw comes, to the first card, so A throws it and the D-pad walks the hand. `e2e/controller.mjs` plays a whole night on a fake pad and checks every control on the lobby, table, report and profile is reachable.
+- Controller (`gamepad.ts`, any pad the browser's Gamepad API knows, standard mapping): the D-pad or left stick moves focus to the nearest control in that direction (`padNav.ts`: controls in line first), on every screen. A presses; on a number, slider or list, A picks it up to change with the D-pad (ringed `--red`) and A again puts it down, as Enter. B goes back. X and Y fold and bet/raise by sending the player's own keys, so they work ahead of the turn too; while drawing, Y draws. The bet slip opens with its amount picked up: left and right step it a big blind, LB/RB ten, up and down leave it for the slider, presets and buttons, staying within the slip (and, on a phone, its place-the-bet in the bar) while there is somewhere in it to go (coming back picks it up again), Y or A places the bet, and B closes the slip in one press, back to Raise. The slip's − and + are out of the D-pad's way (and the Tab order), since the amount steps itself. LB/RB step a number by ten, Start opens the table menu, the right stick scrolls. While a pad is in use the page carries `data-input="pad"` and every focused control gets a 3px `--focus` ring; a pointer hands it back. When the turn comes, focus goes to Check/Call; when the draw comes, to the first card, so A throws it and the D-pad walks the hand. `e2e/controller.mjs` plays a whole night on a fake pad and checks every control on the lobby, table, report and profile is reachable.
 - Facing a bet, Fold asks for no confirmation by default. A per-user setting "confirm folds" adds a second tap.
 
 ## 7. Screens
 
 ### Landing
 
-Title "Calliope Poker" at `--t-display` with a printed ornament above it. Two actions: "Deal a new table" and "Join with a code" (six-character input, uppercase, auto-advances). Below, a single line of `--t-small`: "Rooms are private. No accounts, just a name for the evening."
+Top to bottom, in a plain voice:
 
-Under "Deal a new table" sit **Play solo** and **Trainer**, two equal outline buttons on one line, with one micro line under them: "Hold'em against five bots, just you. The trainer adds a coach for every decision." Each is one click to a table already dealing; there is no form. "Deal a new table" stays the single red action, because a night with friends is what the app is for. On a server where only its hosts open tables, the practice buttons still show under the note that says so: anyone with a name may practise.
+- The plate: one illustration of Calliope at cards with crows in a moonlit birch wood, in the manner of Ivan Bilibin (see `NOTICE.md`), in place of a title. Below 560px wide it is Calliope and one rook (3:2); from 560px, where the page is 528px wide, Calliope and four crows (about 1.95:1), whose detail is lost on a phone. It fills the page's width and keeps its own printed border: no frame, radius or filter of ours, so it is the same on every theme. On a short screen (a phone on its side) the four crows scale down whole to a third of the height, so "Open a table" stays in view; the art is never cropped. WebP only, in `public/art/` at 1x and 2x of the width it is drawn at, loaded eagerly at high priority. Its alt text, one for both: "Calliope plays cards with crows in a moonlit birch wood." The page's `<h1>` "Calliope Poker" is there for screen readers only (`.sr-only`). The player's name is in the top bar, which wraps a long name onto a second line rather than cutting it. It sits a fixed `--s-5` under the top bar on every size, not centred in a tall window, and the folio keeps to the foot of the page. No rule under it: its own border closes it, and a double rule marks the end of a section, which this is not. A guest on a host-only server sees the plate over the panel that explains who opens tables, with "I help run this server", and the code field and Join still in view on a 360x640 phone.
+- **Open a table**, the single red action, because a session with friends is what the app is for. Its form (name, password, template) opens in place.
+- Join, straight under it: label "Got a code from someone?", the six-character code field (uppercase) and Join. Join stays usable when tables cannot be opened here, when the public tables are all in use, and while the key panel is open.
+- A ruled "Or play by yourself", then **Solo** and **Trainer**, two equal outline buttons side by side, each a title in the display face over one `--t-small` line about the game it deals ("Hold'em against five bots.", "Hold'em, with notes on every decision."). Each is one click to a table already dealing, for everyone with a name, host-only servers included. They are the way into playing alone: when they deal games beyond Hold'em, the line follows the game chosen. Each button's accessible name is its title alone; the line is its description.
+- A folio in display italic: "Fourteen games, from Hold'em to Badugi, or dealer's choice."
 
 At a practice table the room code in the top bar is replaced by a plain small caps "solo" or "trainer", and the menu has no "Invite someone": there is nobody to share it with.
 
 ### Identity
 
-First visit: "You're **Quiet Heron** tonight." with a pencil icon to rename. Under it, the recovery phrase is printed as a ticket:
+First visit: "Choose a name", with "You get a name and five words that bring your history back next time." under it; then "You're **Quiet Heron**." with a pencil icon to rename. Under it, the recovery phrase is printed as a ticket:
 
 ```
 ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐
   KEEP THIS TICKET
   amber  · lantern · velvet · ninety · spool
   Type these five words with your name
-  to get your stats back another night.
+  to get your history back, on this phone or any other.
 └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘
 ```
 
@@ -381,7 +400,7 @@ Buttons: "Copy", "Save image", "Choose my own words", "Got it". Recovery screen 
 
 ### Lobby
 
-Left: the seats, with empty seats printed with dotted rules ("open"). Host sees "+ bot" on empty seats. Right (below on phone, after the seats and the invitation): settings as a printed form in sections: Game (variant mode, betting, blinds), Chips (buy-in, denominations), Re-buys, Rising stakes, End of the night. Each section folds to one line that says what it is set to ("$20 for 1,000 chips · 6 colours"), so the form reads at a glance and a phone does not scroll past all of it; Game is open for the host. The game picker lists names only, with the chosen game's description printed under it. A share block shows the room code large, a QR of the join link, and the link itself with a copy button.
+Left: the seats, with empty seats printed with dotted rules ("open"). Host sees "+ bot" on empty seats. Right (below on phone, after the seats and the invitation): settings as a printed form in sections: Game (variant mode, betting, blinds), Chips (buy-in, denominations), Re-buys, Rising stakes, When it ends. Each section folds to one line that says what it is set to ("$20 for 1,000 chips · 6 colours"), so the form reads at a glance and a phone does not scroll past all of it; Game is open for the host. The game picker lists names only, with the chosen game's description printed under it. A share block shows the room code large, a QR of the join link, and the link itself with a copy button.
 
 "Deal the first hand" is the single primary action, `--red`; it is disabled while the settings form has unsaved edits. An unsaved edit brings up a strip along the foot of the window, "You have unsaved settings.", with discard and Save settings, so saving is one tap from wherever the host has scrolled; the note by the Deal button points to it rather than to a tooltip, which a phone has no way to show. Below the form, quietly, "Cancel this table".
 
@@ -391,15 +410,15 @@ Left: the seats, with empty seats printed with dotted rules ("open"). Host sees 
 
 The QR is drawn as our own SVG from the module matrix, on a card-stock plate with a four-module quiet zone inside the viewBox. It is always dark-on-light, never inheriting the theme: a transparent code on a dark theme puts dark modules on a dark quiet zone and scans nowhere.
 
-### Night report
+### Session report
 
-A single printed sheet, scrollable. Title "The night of 17 September". Winner at `--t-display`. A ledger table: name, buy-ins, re-buys, final stack, net. Then "Biggest pot", "Most hands won", "Luckiest draw" as three short cards. A footer folio: hands played, duration, variants played.
+A single printed sheet, scrollable. The date ("17 September") over the table's name. Winner at `--t-display`. A ledger table: name, buy-ins, re-buys, final stack, net. Then "Biggest pot", "Most hands won", "Luckiest draw" as three short cards. A footer folio: hands played, duration, variants played.
 
 When the host priced a buy-in, the sheet settles up in real money as well as chips. The viewer's own payout — what the bank counts back for their chips — is printed between the winner and the ledger, ruled above and below. In the ledger, cash is set in `--t-micro` under the chip figure it came from, never in a column of its own: the in, out and net columns each carry their own amount, and a closing "the bank" row totals what was taken and what is owed. Payouts are worked out in cents and the odd cent goes to the largest fraction, so the column adds up to what came in the door. A night played for nothing prints no money at all.
 
 ### Profile
 
-Same ledger style, per night, with lifetime totals at the top.
+Same ledger style, per session ("sessions" on every kind of table, and "date" over the history column), with lifetime totals at the top.
 
 ## 8. Theme contract
 
@@ -435,11 +454,11 @@ Anything destructive asks first, in a dialog that says what will actually happen
 
 - A hairline-bordered paper sheet, a display-serif question as the heading, one or two plain sentences of consequence, and two buttons above a rule.
 - Destructive dialogs colour the confirm `--red` and **put the keyboard on cancel first**, so Enter never does the damage.
-- The confirm button names the action ("Stand up", "End the night"), never "OK".
+- The confirm button names the action ("Stand up", "End the session"), never "OK".
 - Escape, the cancel button and a backdrop click all mean no.
 - Stack the buttons on narrow screens, confirm on top.
 
-Dialogs guard: ending the night, standing up, re-buying (which shows the real money value), removing a player, handing over host, forgetting the identity on this device, and replacing the ticket words.
+Dialogs guard: ending the session, standing up, re-buying (which shows the real money value), removing a player, handing over host, forgetting the identity on this device, and replacing the ticket words.
 
 ## 9. Accessibility
 
@@ -452,4 +471,4 @@ Dialogs guard: ending the night, standing up, re-buying (which shows the real mo
 
 ## 10. Words
 
-Copy is short, plain, and slightly dry. "Deal the first hand", not "Start game". "You're out of chips. Re-buy?" not "Insufficient balance". Player-facing errors are one sentence and say what to do next. No exclamation marks except in the night report's winner line.
+Copy is short, plain, and slightly dry. "Deal the first hand", not "Start game". "You're out of chips. Re-buy?" not "Insufficient balance". Player-facing errors are one sentence and say what to do next. No exclamation marks except in the report's winner line. Players see "session", never "night", "tonight" or "evening" (a session may be an afternoon, or solo); where a line reads fine with no word at all, there is none ("Last hand", "Time left", "Same game every hand"). Code names (`end-night`, `NightReport`) stay.

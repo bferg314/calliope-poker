@@ -19,7 +19,7 @@ interface Stats {
 
 /** The three kinds of table count apart, so a night against bots never mixes with one among friends. */
 const STATS_MODES: { mode: RoomMode; label: string; none: string }[] = [
-  { mode: 'friends', label: 'With friends', none: 'No finished nights yet.' },
+  { mode: 'friends', label: 'With friends', none: 'No finished sessions yet.' },
   { mode: 'solo', label: 'Solo', none: 'No finished solo sessions yet.' },
   { mode: 'trainer', label: 'Trainer', none: 'No finished trainer sessions yet.' },
 ];
@@ -65,7 +65,7 @@ export function Profile(): JSX.Element {
         <h1>{user.name}</h1>
         {!user.recovered && (
           <p className="muted">
-            Your stats will follow you between nights once you recover this name with your ticket at least once. Until then they live on this device.
+            Your stats move with you to other devices once you’ve used your ticket at least once. Until then they live on this device.
           </p>
         )}
 
@@ -147,14 +147,14 @@ export function Profile(): JSX.Element {
           {t && t.nights > 0 ? (
             <>
               <div className="report-cards">
-                <div className="report-card"><div className="label">{statsMode === 'friends' ? 'nights' : 'sessions'}</div><div className="big num">{t.nights}</div></div>
+                <div className="report-card"><div className="label">sessions</div><div className="big num">{t.nights}</div></div>
                 <div className="report-card"><div className="label">net chips</div><div className={`big num ${t.net > 0 ? 'pos' : t.net < 0 ? 'neg' : ''}`}>{fmtSigned(t.net)}</div></div>
                 <div className="report-card"><div className="label">hands</div><div className="big num">{fmt(t.handsPlayed)}</div><div className="micro">{t.handsWon} won · played {t.handsPlayed ? Math.round((t.vpipHands / t.handsPlayed) * 100) : 0}%</div></div>
                 <div className="report-card"><div className="label">showdowns</div><div className="big num">{t.showdownsWon}/{t.showdownsSeen}</div><div className="micro">biggest pot {fmt(t.biggestPotWon)}</div></div>
               </div>
               <table className="ledger">
                 <thead>
-                  <tr><th>night</th><th>table</th><th className="num">hands</th><th className="num">net</th></tr>
+                  <tr><th>date</th><th>table</th><th className="num">hands</th><th className="num">net</th></tr>
                 </thead>
                 <tbody>
                   {stats!.nights.map((n) => (

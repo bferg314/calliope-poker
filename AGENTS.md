@@ -82,14 +82,32 @@ Windows; it falls in an excluded range.
 - **Browser checks** are plain Node scripts in `packages/web/e2e/`, run with
   `npm run e2e:<name> --workspace @calliope/web` (`dealers-choice`,
   `draw-games`, `draw-keys`, `lobby-and-sharing`, `turn-notification`, `night-report`,
-  `decks`, `controller`, `layout`, `templates`, `sharp-bots`, `practice`). They take `BASE` (server URL), `OUT`
+  `decks`, `controller`, `layout`, `templates`, `sharp-bots`, `practice`, `bet-slip`). They take `BASE` (server URL), `OUT`
   (screenshot folder) and sometimes `SECONDS`.
 - **Layout audit** (`e2e/layout-audit.mjs`) checks every game x table size x
-  8 viewports, about 15 minutes. Narrow it with `VARIANTS`, `COUNTS` and
-  `VIEWPORTS`. Results depend on random game state, so run the full matrix
-  twice before trusting a pass.
+  8 viewports, about 25 minutes. While working, run only the views a change
+  touches: `VARIANTS` (`holdem,stud7`), `COUNTS` (`6,8`) and `VIEWPORTS`, which
+  takes sizes and the presets `phones`, `tablet`, `desktop` and `all`, mixed
+  (`VIEWPORTS=phones,1280x800`). A change to the bet slip on a phone is
+  `VARIANTS=holdem,omaha COUNTS=6,8 VIEWPORTS=phones`, a few minutes. Run the
+  full matrix once, before a PR, in parallel parts with
+  `npm run e2e:layout-shards --workspace @calliope/web` (`e2e/layout-shards.mjs`;
+  `SHARDS`, default one fewer than the cores), which merges the parts' findings
+  into one summary. Run it against a throwaway server in test mode (below): the
+  parts are not refused new names, and every table is dealt from a seed (`SEED`,
+  default `calliope`), so a run plays the same hands every time and one full
+  pass can be trusted. `SAME_AS=<earlier OUT>/deals.json` checks that a run
+  played as an earlier one. The turn stamp and the between-hands checks still
+  sample the screen in time, so a failure there that does not come back on a
+  rerun is timing, not layout.
+- **Test mode**: `CALLIOPE_TEST_MODE=1` with `HOST=127.0.0.1` lifts the limit on
+  new names from one address and lets a table's host deal it from a seed
+  (`docs/protocol.md`), for browser tests on a throwaway server. The
+  server refuses to start with it under `NODE_ENV=production` or on any other
+  address. Never set it on the compose stack.
 - Rebuild the client before screenshots. Many e2e runs in a row trip the
-  server's "too many new names" limit; restart the dev server to clear it.
+  server's "too many new names" limit; run the dev server in test mode, or
+  restart it to clear the limit.
 - Practice tables count against a quota per address (eight by default), and
   they live in Redis, so a restart does not clear them. `e2e/practice.mjs`
   ends its own tables; a script that leaves them open will, after a few runs,

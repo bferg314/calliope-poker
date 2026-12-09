@@ -95,6 +95,8 @@ export class Auth {
     private readonly secureCookies: boolean,
     /** The owner's key. Null leaves the server open, with nobody to run it. */
     private readonly hostKey: string | null = null,
+    /** Test mode (config.ts): browser tests make many names from one address. */
+    private readonly unlimitedNames = false,
   ) {
     this.hostFingerprint = hostKey === null ? null : hostKeyFingerprint(hostKey);
   }
@@ -109,6 +111,7 @@ export class Auth {
   }
 
   allowCreate(ip: string): boolean {
+    if (this.unlimitedNames) return true;
     return this.createLimiter.allow(`ip:${ip}`);
   }
 

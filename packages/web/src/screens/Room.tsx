@@ -138,7 +138,7 @@ export function Room({ code }: { code: string }): JSX.Element {
           <h1>{info.name}</h1>
           <p className="muted">
             Hosted by {info.hostName}. {info.players} at the table.
-            {info.phase === 'ended' && ' This night has ended.'}
+            {info.phase === 'ended' && ' This session is over.'}
           </p>
           {socket.fatal && <div className="error">{socket.fatal.message}</div>}
           {info.phase !== 'ended' && (

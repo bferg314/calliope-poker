@@ -28,7 +28,7 @@ await page.goto(BASE + '/');
 await page.getByRole('button', { name: 'Sit down' }).click();
 await page.waitForSelector('.ticket');
 await page.getByRole('button', { name: 'Got it' }).click();
-await page.getByRole('button', { name: 'Deal a new table' }).click();
+await page.getByRole('button', { name: 'Open a table' }).click();
 await page.getByRole('button', { name: 'Open the table' }).click();
 await page.waitForSelector('.seat-grid');
 log('room', page.url().split('/r/')[1]);

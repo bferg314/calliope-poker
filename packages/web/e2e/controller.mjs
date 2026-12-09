@@ -1,6 +1,6 @@
 // A whole night with nothing but a controller: a fake pad, polled by the app
 // like a real one, and no mouse or keyboard at all. Signs in, sets up a table,
-// plays with A, X, Y, RB and Start, ends the night and opens a hand from the
+// plays with A, X, Y, RB and Start (sizing a bet in the slip with the D-pad and RB), ends the night and opens a hand from the
 // report; on the lobby, the table, the report and the profile page it also
 // checks that the D-pad reaches every control there is.
 //
@@ -124,8 +124,8 @@ await p.waitForTimeout(200);
 log('greeting:', await p.locator('.pad-toast').textContent().catch(() => '(none)'));
 
 await step('sit down', async () => { await reach(/^Sit down/); await tap('A'); await p.waitForSelector('.ticket'); });
-await step('keep the ticket', async () => { await reach(/Got it/); await tap('A'); await p.waitForSelector('text=Deal a new table'); });
-await step('deal a new table', async () => { await reach(/Deal a new table/); await tap('A'); });
+await step('keep the ticket', async () => { await reach(/Got it/); await tap('A'); await p.waitForSelector('text=Open a table'); });
+await step('deal a new table', async () => { await reach(/Open a table/); await tap('A'); });
 await step('open it', async () => { await reach(/Open the table/); await tap('A'); await p.waitForSelector('.seat-grid'); });
 await step('jokers wild, with the D-pad on the list', async () => {
   await reach(/No wild cards|wild/i);
@@ -169,24 +169,57 @@ await step('A checks or calls on my turn, from where the turn put me', async () 
   await p.waitForTimeout(500);
   log('   last line:', await p.locator('.hand-rail .log-line').last().textContent().catch(() => '(narrow: no rail)'));
 });
-await step('Y opens the bet, RB raises it, A places it', async () => {
+await step('the bet slip: Y opens it, the D-pad and RB size it, B closes it, Y places it', async () => {
   if (!(await waitTurn())) throw new Error('turn never came');
   await tap('Y');
   await p.waitForSelector('.bet-panel', { timeout: 3000 }).catch(() => {});
-  if (await p.locator('.bet-panel').count()) {
-    const before = await p.locator('.bet-panel input.num').inputValue();
-    await tap('RB');
-    const after = await p.locator('.bet-panel input.num').inputValue();
-    log('   bet:', before, '->', after);
-    await tap('A');
-  } else log('   (fixed limit or no raise: Y acted directly)');
+  if (!(await p.locator('.bet-panel').count())) { log('   (fixed limit or one size: Y acted directly)'); await p.waitForTimeout(600); return; }
+  const amt = p.locator('.bet-panel .amount');
+  const val = async () => Number(await amt.getAttribute('aria-valuenow'));
+  const min = Number(await amt.getAttribute('aria-valuemin'));
+  const max = Number(await amt.getAttribute('aria-valuemax'));
+  const picked = () => p.evaluate(() => document.activeElement?.matches('.bet-panel [role=spinbutton][data-pad-editing]') ?? false);
+  if (!(await picked())) throw new Error('the slip did not open with its amount picked up');
+  await tap('RIGHT');
+  const bb = (await val()) - min;
+  if (bb <= 0 && max > min) throw new Error(`right did not step the amount (${min} -> ${await val()})`);
+  await tap('LEFT');
+  if ((await val()) !== min) throw new Error(`left did not step back to ${min}`);
+  await tap('RB');
+  if ((await val()) !== Math.min(max, min + 10 * bb)) throw new Error(`RB stepped to ${await val()}, not ${Math.min(max, min + 10 * bb)}`);
+  log('   one step', bb, '; RB', min, '->', await val());
+  await tap('DOWN');
+  const off = await p.evaluate(() => ({ inSlip: !!document.activeElement?.closest('.bet-panel'), amount: document.activeElement?.getAttribute('role') === 'spinbutton' }));
+  if (!off.inSlip || off.amount) throw new Error(`down did not leave the amount for the slip's controls: ${JSON.stringify(off)}`);
+  log('   down from the amount reaches:', await focused());
+  // Further down: the slip's own place-the-bet, in the bar on a phone, below the slip elsewhere.
+  for (let i = 0; i < 4 && !(await p.evaluate(() => document.activeElement?.classList.contains('bet-confirm') ?? false)); i++) await tap('DOWN');
+  if (!(await p.evaluate(() => document.activeElement?.classList.contains('bet-confirm') ?? false))) throw new Error(`down never reached place-the-bet: on ${await focused()}`);
+  log('   and further down:', await focused());
+  for (let i = 0; i < 6 && !(await picked()); i++) { await tap('UP'); log('   up:', await focused()); }
+  if (!(await picked())) throw new Error(`up did not come back to the amount, picked up: on ${await focused()}`);
+  await p.screenshot({ path: path.join(OUT, `pad-bet.png`) });
+  await tap('B');
+  if (await p.locator('.bet-panel').count()) throw new Error('B did not close the slip');
+  if (!(await p.evaluate(() => document.activeElement?.matches('.action-bar .btn-red') ?? false))) throw new Error(`B left focus on ${await focused()}, not Raise`);
+  await tap('Y');
+  await p.waitForSelector('.bet-panel', { timeout: 3000 });
+  await tap('RIGHT');
+  await tap('RIGHT');
+  const want = await val();
+  await tap('Y');
+  await p.waitForFunction((n) => Number((document.querySelector('.own-seat .bet')?.textContent ?? '').replace(/[^0-9]/g, '')) === n, want, { timeout: 2500 })
+    .catch(() => { throw new Error(`Y did not place ${want}`); });
+  log('   Y placed', want);
   await p.waitForTimeout(600);
 });
 await step('Start opens the menu, B closes it', async () => {
   await tap('START');
   const open = await p.locator('.menu[role=menu]').count();
   await tap('B');
-  log('   menu open, then:', open, '->', await p.locator('.menu[role=menu]').count());
+  const after = await p.locator('.menu[role=menu]').count();
+  log('   menu open, then:', open, '->', after);
+  if (!open || after) throw new Error('Start did not open the menu, or B did not close it');
 });
 await step('the guide from the menu, and B to close it', async () => {
   await tap('START');
@@ -204,12 +237,12 @@ await step('X folds on my turn', async () => {
   await p.waitForTimeout(500);
   log('   folded:', await p.locator('.own-seat .hand-label').textContent());
 });
-await step('end the night from the menu', async () => {
+await step('end the session from the menu', async () => {
   await tap('START');
-  await reach(/End the night/);
+  await reach(/End the session/);
   await tap('A');
   await p.waitForSelector('dialog.modal[open]');
-  await reach(/End the night/);
+  await reach(/End the session/);
   await tap('A');
   const t = Date.now() + 60000;
   while (Date.now() < t && !(await p.locator('.report-hero').count())) {

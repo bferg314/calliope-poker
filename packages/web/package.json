@@ -21,8 +21,10 @@
     "e2e:decks": "node e2e/decks.mjs",
     "e2e:controller": "node e2e/controller.mjs",
     "e2e:layout": "node e2e/layout-audit.mjs",
+    "e2e:layout-shards": "node e2e/layout-shards.mjs",
     "e2e:templates": "node e2e/templates.mjs",
     "e2e:sharp-bots": "node e2e/sharp-bots.mjs",
+    "e2e:bet-slip": "node e2e/bet-slip.mjs",
     "e2e:practice": "node e2e/practice.mjs"
   },
   "dependencies": {
