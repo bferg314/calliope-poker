@@ -19,7 +19,8 @@
 // It also walks the landing page, lobby, profile and night report for overflow
 // and tap targets, and checks the landing page's art: the right image each side
 // of 560px, fitting the width, with "Open a table" in view (and, on a host-only
-// server, the guest's landing before the audit unlocks). Screenshots of everything go to OUT. Exits 1 on any failure.
+// server, the guest's landing before the audit unlocks, with the code field and
+// Join in view). Screenshots of everything go to OUT. Exits 1 on any failure.
 //
 // Needs the server running with WEB_DIST pointing at packages/web/dist (see README),
 // without a HOST_KEY (or with HOST_KEY set here too).
@@ -313,6 +314,14 @@ async function unlockIfNeeded() {
       for (const name of ['Join', 'Solo', 'Trainer']) {
         if (!(await page.getByRole('button', { name, exact: true }).count())) fail(where, `no ${name} button`);
       }
+      // A guest's way in is a code: the field and Join must be in view without scrolling.
+      const join = await page.evaluate(() => {
+        const field = document.querySelector('.code-input')?.getBoundingClientRect();
+        const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Join')?.getBoundingClientRect();
+        return field && btn ? Math.round(Math.max(field.bottom, btn.bottom)) : null;
+      });
+      if (join === null) fail(where, 'no code field');
+      else if (join > vp.height) fail(where, `the code field and Join are below the fold (bottom ${join} of ${vp.height})`);
       await page.screenshot({ path: out(`landing-guest-${vp.tag}.png`) });
     }
   }

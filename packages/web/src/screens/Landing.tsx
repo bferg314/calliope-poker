@@ -182,7 +182,6 @@ export function Landing(): JSX.Element {
       <div className="stack" style={{ flex: 1, justifyContent: 'center', padding: 'var(--s-6) 0' }}>
         <h1 className="sr-only">Calliope Poker</h1>
         <LandingArt />
-        <hr className="rule-double" />
         {creating ? (
           <div className="stack">
             <h2>Open a table</h2>
