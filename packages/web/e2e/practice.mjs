@@ -6,6 +6,8 @@
 //      and cannot read its hands or report either
 //   4. "Trainer" is one click into a trainer table, also on a server where only
 //      hosts may open friends' tables (run with a HOST_KEY server for that)
+//   4b. at a trainer table, a folded hand log can be brought back whether
+//      the coach is open or not
 //   5. the trainer's coach: a panel under the game strip with advice at your
 //      turn, folded away and back, and the review after a hand
 //   BASE=http://localhost:3000 OUT=./shots EXE=/path/to/chrome node e2e/practice.mjs
@@ -113,6 +115,41 @@ await page.waitForSelector('.table-screen');
 log('trainer table', codeOf(page));
 check('Trainer goes straight to a table, with five bots', (await page.locator('.seat').count()) === 5);
 check('the top bar says trainer', (await page.locator('.room-code').innerText()).toLowerCase() === 'trainer');
+
+// ---- 4b. the hand log beside the coach ----
+// At a trainer table the head is two rows, the strip and the coach's line. The
+// button that brings a folded log back once sat across the two, half under the
+// coach's line, and could not be pressed while the coach was open: the coach was
+// left alone in the rail with no way back to the log.
+await page.locator('.coach-line .label').waitFor({ timeout: 10_000 });
+{
+  const coachIs = async (open) => {
+    if ((await page.locator('.coach').getAttribute('data-open')) !== String(open)) await page.locator('.coach-toggle').click();
+  };
+  /** Whether the log's button is wholly inside the strip's row and on top at its middle. */
+  const logButtonClear = () => page.evaluate(() => {
+    const btn = document.querySelector('.log-open');
+    const strip = document.querySelector('.game-strip');
+    if (!btn || !strip) return 'missing';
+    const b = btn.getBoundingClientRect();
+    const s = strip.getBoundingClientRect();
+    if (b.top < s.top - 1 || b.bottom > s.bottom + 1) return `outside the strip's row (${Math.round(b.top)}-${Math.round(b.bottom)} vs ${Math.round(s.top)}-${Math.round(s.bottom)})`;
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return hit && btn.contains(hit) ? 'ok' : `covered by ${hit?.className}`;
+  });
+  for (const coachOpen of [true, false]) {
+    await coachIs(coachOpen);
+    const hidden = await page.getByRole('button', { name: 'Hide the hand log' }).click({ timeout: 3000 }).then(() => true, () => false);
+    if (!hidden) { check('the log is there to fold', false); break; }
+    const clear = await logButtonClear();
+    check(`with the coach ${coachOpen ? 'open' : 'folded'}, a folded log's button sits clear in the strip's row`, clear === 'ok', clear);
+    if (coachOpen) check('and the coach keeps the rail', (await page.locator('.coach-side .coach-body').count()) === 1);
+    await page.getByRole('button', { name: 'Show the hand log' }).click({ timeout: 3000 }).catch(() => {});
+    check(`and it brings the log back${coachOpen ? ', under the coach' : ''}`, (await page.locator('.rail-head').innerText().catch(() => '')).toLowerCase().includes('this hand'));
+    if (coachOpen) check('with the coach still at the top of the rail', (await page.locator('.rail-body > .coach-side .coach-body').count()) === 1);
+  }
+  await coachIs(false);
+}
 
 // ---- 5. the coach ----
 const coach = page.locator('.coach');
