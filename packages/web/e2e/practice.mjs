@@ -7,7 +7,9 @@
 //   4. "Trainer" is one click into a trainer table, also on a server where only
 //      hosts may open friends' tables (run with a HOST_KEY server for that)
 //   5. the trainer's coach: a panel under the game strip with advice at your
-//      turn, folded away and back, and the review after a hand
+//      turn, folded away and back, and the review after a hand; set to advise
+//      after you act, it gives nothing away at your turn and shows sharp's
+//      answer beside yours once you have acted
 //   BASE=http://localhost:3000 OUT=./shots EXE=/path/to/chrome node e2e/practice.mjs
 import { chromium } from 'playwright';
 import path from 'node:path';
@@ -180,6 +182,47 @@ await page.reload();
 await page.locator('.coach-line .label').waitFor();
 check('and stays folded on this device', (await coach.getAttribute('data-open')) !== 'true');
 await open();
+
+// Advice after you act: nothing at your turn gives sharp's answer away; once
+// you have acted, what sharp would have done shows beside what you did.
+await page.getByRole('radio', { name: 'after I act' }).click();
+await page.reload();
+await page.locator('.coach-line .label').waitFor();
+await open();
+check('the choice of advice after you act stays on this device', (await page.getByRole('radio', { name: 'after I act' }).getAttribute('aria-checked')) === 'true');
+{
+  let held = 0;
+  let revealed = '';
+  const until = Date.now() + SECONDS * 1000;
+  while (Date.now() < until && !(held >= 1 && revealed)) {
+    // Our turn, not a choice made ahead of it: check or call is the ink button then.
+    const turn = page.locator('.action-bar .btn-ink:not([disabled])').filter({ hasText: /^(check|call)/i }).first();
+    if (await turn.count()) {
+      // Give the worker time to answer: it must still say nothing.
+      await page.waitForTimeout(600);
+      const line = await page.locator('.coach-summary').innerText();
+      const body = await page.locator('.coach-body').innerText();
+      if (++held === 1) {
+        check('at your turn the coach line gives nothing away', line.trim() === 'your call', line);
+        check('nor does its body', !/sharp would|equity|price|\d+%/i.test(body), body.replace(/\s+/g, ' ').slice(0, 160));
+        await page.screenshot({ path: path.join(OUT, 'practice-trainer-held.png') });
+      }
+      await turn.click();
+      try {
+        await page.locator('.coach-reveal').waitFor({ timeout: 1500 });
+        revealed = await page.locator('.coach-summary').innerText();
+        check('once you act, sharp\'s answer shows beside yours', /^you (checked|called)/.test(revealed) && /sharp would/.test(revealed), revealed);
+        check('with the reason and the figures', /equity/i.test(await page.locator('.coach-reveal').innerText()));
+        await page.screenshot({ path: path.join(OUT, 'practice-trainer-revealed.png') });
+      } catch { /* the call ended the hand: the review has it, try the next decision */ }
+      continue;
+    }
+    await page.waitForTimeout(250);
+  }
+  check('the coach held its advice at our turn', held >= 1, `${held} decisions`);
+  check('and showed it after we acted', !!revealed);
+}
+await page.getByRole('radio', { name: 'before I act' }).click();
 await endNight(page);
 
 await browser.close();

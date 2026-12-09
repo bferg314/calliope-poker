@@ -2180,6 +2180,25 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
   margin-top: var(--s-1);
 }
 
+/* Whether sharp's answer shows at your turn or once you have acted: the body's
+   last line, under a hairline, with a full 44px to press on a phone. */
+.coach-timing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--ink-3);
+}
+
+.coach-timing .label {
+  margin-right: var(--s-1);
+}
+
+.coach-timing .btn {
+  min-height: 44px;
+}
+
 /* Wide but under 1024px, too narrow to give the coach a rail: a slip at the felt's right. */
 [data-layout='wide'] .coach-body {
   left: auto;
