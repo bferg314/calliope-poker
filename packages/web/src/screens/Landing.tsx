@@ -23,8 +23,8 @@ const art = (file: string): string => `${import.meta.env.BASE_URL}art/${file}`;
 /**
  * Bryan's plate of Calliope at cards with crows, in place of a title. Under
  * 560px, where the page is a phone's width, Calliope and one rook (3:2); from
- * 560px, where the page is 528px wide, Calliope and four crows (about 1.95:1),
- * whose detail is lost on a phone. Each keeps its own border and proportions.
+ * 560px, where the page grows to 688px wide, Calliope and four crows (about
+ * 1.95:1), whose detail is lost on a phone. Each keeps its own border and proportions.
  */
 function LandingArt(): JSX.Element {
   return (
@@ -32,7 +32,8 @@ function LandingArt(): JSX.Element {
       <source
         media="(min-width: 560px)"
         srcSet={`${art('landing-crows-528.webp')} 528w, ${art('landing-crows-1056.webp')} 1056w`}
-        sizes="528px"
+        // The page width, or a third of the height on a short screen (base.css).
+        sizes="min(688px, calc(100vw - 32px), calc(34vh * 1056 / 541))"
         width={1056}
         height={541}
       />
@@ -176,7 +177,7 @@ export function Landing(): JSX.Element {
   };
 
   return (
-    <div className="page page-narrow">
+    <div className="page page-narrow" style={{ maxWidth: 720 }}>
       <TopBar />
       <ResumeBanner />
       {/* Top-aligned, a fixed step under the top bar on every size; flex: 1 keeps the folio at the foot. */}
