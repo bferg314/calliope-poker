@@ -78,7 +78,7 @@ export function Room({ code }: { code: string }): JSX.Element {
 
   if (infoError) {
     return (
-      <div className="page page-narrow stack">
+      <div className="page page-mid stack">
         <TopBar />
         <h1>No table here</h1>
         <p className="muted">
@@ -91,7 +91,7 @@ export function Room({ code }: { code: string }): JSX.Element {
 
   if (socket.fatal?.code === 'closed') {
     return (
-      <div className="page page-narrow stack">
+      <div className="page page-mid stack">
         <TopBar />
         <div className="stack" style={{ flex: 1, justifyContent: 'center' }}>
           <div className="ornament">
@@ -109,7 +109,7 @@ export function Room({ code }: { code: string }): JSX.Element {
 
   if (socket.fatal?.code === 'cancelled') {
     return (
-      <div className="page page-narrow stack">
+      <div className="page page-mid stack">
         <TopBar />
         <div className="stack" style={{ flex: 1, justifyContent: 'center' }}>
           <div className="ornament">
@@ -127,11 +127,11 @@ export function Room({ code }: { code: string }): JSX.Element {
     );
   }
 
-  if (!info) return <div className="page page-narrow"><TopBar /></div>;
+  if (!info) return <div className="page page-mid"><TopBar /></div>;
 
   if (!member || socket.fatal) {
     return (
-      <div className="page page-narrow stack">
+      <div className="page page-mid stack">
         <TopBar />
         <div className="stack" style={{ flex: 1, justifyContent: 'center' }}>
           <div className="label">table {info.code}</div>
@@ -166,7 +166,7 @@ export function Room({ code }: { code: string }): JSX.Element {
   const room = socket.room;
   if (!room) {
     return (
-      <div className="page page-narrow">
+      <div className="page page-mid">
         <TopBar />
         <p className="muted" style={{ padding: 'var(--s-6) 0' }}>{socket.status === 'closed' ? 'Reconnecting…' : 'Taking your seat…'}</p>
       </div>
