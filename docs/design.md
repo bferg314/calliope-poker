@@ -418,7 +418,7 @@ When the host priced a buy-in, the sheet settles up in real money as well as chi
 
 ### Profile
 
-Same ledger style, per session ("sessions" on every kind of table, and "date" over the history column), with lifetime totals at the top.
+Same ledger style, per session ("sessions" on every kind of table, and "date" over the history column), with lifetime totals at the top. The totals count every session; the history below them comes fifteen rows at a time, newest first, with "Newer" and "Older" as quiet small buttons either side of "16 to 30 of 47" under a 1px `--ink` rule. A history that fits one page shows no pager, and choosing another kind of table starts again at its newest page.
 
 ## 8. Theme contract
 
