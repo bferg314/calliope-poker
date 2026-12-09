@@ -179,7 +179,8 @@ export function Landing(): JSX.Element {
     <div className="page page-narrow">
       <TopBar />
       <ResumeBanner />
-      <div className="stack" style={{ flex: 1, justifyContent: 'center', padding: 'var(--s-6) 0' }}>
+      {/* Top-aligned, a fixed step under the top bar on every size; flex: 1 keeps the folio at the foot. */}
+      <div className="stack" style={{ flex: 1, justifyContent: 'flex-start', padding: 'var(--s-5) 0 var(--s-6)' }}>
         <h1 className="sr-only">Calliope Poker</h1>
         <LandingArt />
         {creating ? (

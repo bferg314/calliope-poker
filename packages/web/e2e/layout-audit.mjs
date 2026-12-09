@@ -18,7 +18,7 @@
 //
 // It also walks the landing page, lobby, profile and night report for overflow
 // and tap targets, and checks the landing page's art: the right image each side
-// of 560px, fitting the width, with "Open a table" in view (and, on a host-only
+// of 560px, fitting the width, at most 48px under the top bar, with "Open a table" in view (and, on a host-only
 // server, the guest's landing before the audit unlocks, with the code field and
 // Join in view). Screenshots of everything go to OUT. Exits 1 on any failure.
 //
@@ -291,6 +291,12 @@ async function landingArt(main) {
     const ratio = b.width / b.height;
     const natural = img.naturalWidth / img.naturalHeight;
     if (Math.abs(ratio - natural) > 0.02) out.push(`the landing art is stretched (${ratio.toFixed(2)}, drawn at ${natural.toFixed(2)})`);
+    // The plate sits a fixed step under the top bar, not centred in a tall window.
+    const bar = document.querySelector('.topbar')?.getBoundingClientRect();
+    if (bar && !document.querySelector('.resume-banner, .resume')) {
+      const gap = Math.round(b.top - bar.bottom);
+      if (gap > 48) out.push(`the landing art floats ${gap}px under the top bar (at most 48)`);
+    }
     if (mainName) {
       const btn = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === mainName);
       const r = btn?.getBoundingClientRect();
