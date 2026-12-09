@@ -13,7 +13,7 @@ An npm workspaces monorepo (`packages/*`), TypeScript throughout, Node >= 22
 | Package | What lives there |
 |---|---|
 | `packages/engine` | Pure game logic: cards, evaluator, betting, side pots, table state, views, wild cards, and one file per variant in `src/variants/` |
-| `packages/bots` | Rule-based bots: hand strength and discard choices |
+| `packages/bots` | Bots, each deciding from its seat's own input: the `Bot` interface and registry, the classic rule-based bot (hand strength, discard choices), its pinned decisions in `test/fixtures/`, and a headless match harness |
 | `packages/shared` | Protocol schemas (zod), room settings, blind/ante levels, cash pricing, policy shared by client and server |
 | `packages/server` | HTTP API + one websocket per room, Postgres (users, stats, hand history) and Redis (live room state), migrations run on boot |
 | `packages/web` | React + Vite client: `screens/`, `components/`, `styles/`, plus Playwright scripts in `e2e/` |

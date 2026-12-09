@@ -1,9 +1,17 @@
 import {
   bestBadugi, bestDeuceSeven, bestHand, bestHandOmaha, bestLow, dealsJokers, evaluateCards, evaluateThree, fullDeck, getVariant, rankOf, suitOf, wildTest,
-  type Card, type HandRank, type TableState, type WildTest,
+  type Card, type HandRank, type TableView, type WildTest,
 } from '@calliope/engine';
 
 const clamp = (x: number): number => Math.max(0, Math.min(1, x));
+
+/**
+ * The cards in a list the seat can see. In its own view the only face-down
+ * entries are its own card in Blind Man's Bluff, which is never read.
+ */
+export function known(cards: readonly (Card | null)[]): Card[] {
+  return cards.filter((c): c is Card => c !== null);
+}
 
 /**
  * The rule-of-thumb helpers below read ranks and suits, and a joker has
@@ -174,8 +182,8 @@ function threeStrength(hole: readonly Card[], isWild?: WildTest): number {
  * a tie counted as half. That is already the chance of beating the whole
  * table, so it is not discounted again for more opponents.
  */
-export function blindStrength(state: TableState, seat: number): number {
-  const h = state.hand;
+export function blindStrength(table: TableView, seat: number): number {
+  const h = table.hand;
   if (!h) return 0;
   // A wild card on a forehead plays as an ace.
   const isWild = wildTest(h.wild);
@@ -184,8 +192,8 @@ export function blindStrength(state: TableState, seat: number): number {
   let best = 0;
   for (const p of h.players) {
     if (!p || p.seat === seat) continue;
-    for (const c of p.holeUp) seen.add(c);
-    if (!p.folded) for (const c of p.holeUp) best = Math.max(best, rank(c));
+    for (const c of known(p.holeUp)) seen.add(c);
+    if (!p.folded) for (const c of known(p.holeUp)) best = Math.max(best, rank(c));
   }
   const pool = fullDeck(dealsJokers(h.wild) ? 2 : 0).filter((c) => !seen.has(c));
   if (pool.length === 0) return 0.5;
@@ -215,17 +223,19 @@ function lowCards(cards: readonly Card[], isWild: WildTest | undefined): number 
  * still needs against the cards to come. Anyone showing a cleaner start makes
  * the hand worth less.
  */
-export function lowStrength(state: TableState, seat: number): number {
-  const h = state.hand;
+export function lowStrength(table: TableView, seat: number): number {
+  const h = table.hand;
   const p = h?.players[seat];
   if (!h || !p) return 0;
   const v = getVariant(h.variantId);
   const isWild = wildTest(h.wild);
   if (v.streets.some((st) => st.draw)) {
     const left = drawsAfter(v.streets, h.streetIndex);
-    return p.holeDown.length === 4 ? badugiStrength(p.holeDown, isWild, left) : deuceSevenStrength(p.holeDown, isWild, left);
+    const down = known(p.holeDown);
+    return down.length === 4 ? badugiStrength(down, isWild, left) : deuceSevenStrength(down, isWild, left);
   }
-  const mine = [...p.holeDown, ...p.holeUp, ...h.board];
+  const up = known(p.holeUp);
+  const mine = [...known(p.holeDown), ...up, ...h.board];
   const good = lowCards(mine, isWild);
   const left = v.streets.length - 1 - h.streetIndex;
   const need = 5 - good;
@@ -235,11 +245,13 @@ export function lowStrength(state: TableState, seat: number): number {
     const top = made.ranks[0]!;
     if (made.category === 0) s = Math.max(s, top <= 6 ? 0.97 : top === 7 ? 0.85 : top === 8 ? 0.7 : top === 9 ? 0.5 : top === 10 ? 0.38 : 0.25);
   }
-  const showing = p.holeUp.length ? bestLow(p.holeUp, isWild).value : 0;
+  const showing = up.length ? bestLow(up, isWild).value : 0;
   for (const o of h.players) {
-    if (!o || o.seat === seat || o.folded || o.holeUp.length < 2) continue;
-    const clean = lowCards(o.holeUp, isWild) === o.holeUp.length;
-    if (clean && bestLow(o.holeUp, isWild).value > showing) { s *= 0.8; break; }
+    if (!o || o.seat === seat || o.folded) continue;
+    const theirs = known(o.holeUp);
+    if (theirs.length < 2) continue;
+    const clean = lowCards(theirs, isWild) === theirs.length;
+    if (clean && bestLow(theirs, isWild).value > showing) { s *= 0.8; break; }
   }
   return clamp(s);
 }
@@ -278,16 +290,16 @@ export function badugiStrength(hole: readonly Card[], isWild: WildTest | undefin
 }
 
 /** 0..1 estimate of how strong the seat's hand is right now, from what the bot can see. */
-export function estimateStrength(state: TableState, seat: number): number {
-  const h = state.hand;
+export function estimateStrength(table: TableView, seat: number): number {
+  const h = table.hand;
   if (!h) return 0;
   const p = h.players[seat];
   if (!p) return 0;
   const v = getVariant(h.variantId);
-  if (v.ownUpCardsHidden) return blindStrength(state, seat);
-  if (v.lowball) return lowStrength(state, seat);
+  if (v.ownUpCardsHidden) return blindStrength(table, seat);
+  if (v.lowball) return lowStrength(table, seat);
   const isWild = wildTest(h.wild);
-  const realHole = [...p.holeDown, ...p.holeUp];
+  const realHole = known([...p.holeDown, ...p.holeUp]);
   const hole = natural(realHole, isWild);
   const board = natural(h.board, isWild);
   const community = v.streets.some((s) => (s.deal.community ?? 0) > 0);

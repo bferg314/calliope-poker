@@ -1,6 +1,6 @@
 import { getVariant } from './registry.js';
 import type {
-  BettingStructure, HandPlayer, HandState, LegalActions, SeatIndex, TableConfig, TableState,
+  BettingRound, BettingStructure, HandStage, LegalActions, SeatIndex, TableConfig,
 } from './types.js';
 import type { VariantDefinition } from './variants/types.js';
 
@@ -18,18 +18,45 @@ export function fixedBetSize(config: TableConfig, variant: VariantDefinition, st
   return tier === 'big' ? config.fixedLimit.big : config.fixedLimit.small;
 }
 
+/** The parts of a hand player the betting rules read. */
+export interface BettingPlayer {
+  seat: SeatIndex;
+  streetBet: number;
+  committed: number;
+  folded: boolean;
+  allIn: boolean;
+  acted: boolean;
+}
+
+/**
+ * The parts of a table the betting rules read. A full TableState has them,
+ * and so does one seat's TableView, which holds none of the hidden cards.
+ */
+export interface BettingTable {
+  config: TableConfig;
+  seats: ({ stack: number } | null)[];
+  hand: {
+    variantId: string;
+    betting: BettingStructure;
+    streetIndex: number;
+    stage: HandStage;
+    round: BettingRound;
+    players: (BettingPlayer | null)[];
+  } | null;
+}
+
 /** Everything committed so far, including bets on the current street. */
-export function potTotal(hand: HandState): number {
+export function potTotal(hand: { players: ({ committed: number; streetBet: number } | null)[] }): number {
   let total = 0;
   for (const p of hand.players) if (p) total += p.committed + p.streetBet;
   return total;
 }
 
-export function playersInHand(hand: HandState): HandPlayer[] {
-  return hand.players.filter((p): p is HandPlayer => p !== null && !p.folded);
+export function playersInHand<P extends { folded: boolean }>(hand: { players: (P | null)[] }): P[] {
+  return hand.players.filter((p): p is P => p !== null && !p.folded);
 }
 
-export function playersWhoCanAct(hand: HandState): HandPlayer[] {
+export function playersWhoCanAct<P extends { folded: boolean; allIn: boolean }>(hand: { players: (P | null)[] }): P[] {
   return playersInHand(hand).filter((p) => !p.allIn);
 }
 
@@ -41,7 +68,7 @@ export function bettingLabel(b: BettingStructure): string {
  * What the seat may do right now, or null if it is not that seat's turn.
  * Shared by the server (validation), the client (buttons) and the bots.
  */
-export function legalActions(state: TableState, seat: SeatIndex): LegalActions | null {
+export function legalActions(state: BettingTable, seat: SeatIndex): LegalActions | null {
   const hand = state.hand;
   if (!hand || hand.stage !== 'betting' || hand.round.actor !== seat) return null;
   const p = hand.players[seat];

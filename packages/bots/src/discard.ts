@@ -1,8 +1,8 @@
 import {
   bestBadugi, bestDeuceSeven, bestHand, evaluateCards, evaluateThree, getVariant, rankOf, suitOf, wildTest,
-  type Card, type TableState, type WildTest,
+  type Card, type DrawInput, type WildTest,
 } from '@calliope/engine';
-import { drawsAfter } from './strength.js';
+import { known } from './strength.js';
 
 /** Ranks that appear more than once, most repeated first. */
 function groups(cards: readonly Card[]): { rank: number; cards: Card[] }[] {
@@ -129,20 +129,19 @@ export function drawKeepBadugi(hole: readonly Card[], isWild: WildTest | undefin
  * Which cards a bot throws away. Returns an empty list when the street has no
  * draw, or when standing pat is allowed and best.
  */
-export function chooseDiscards(state: TableState, seat: number): Card[] {
-  const h = state.hand;
+export function chooseDiscards(input: DrawInput): Card[] {
+  const h = input.table.hand;
   if (!h || h.stage !== 'discarding') return [];
-  const p = h.players[seat];
+  const p = h.players[input.seat];
   if (!p) return [];
-  const spec = getVariant(h.variantId).streets[h.streetIndex]?.draw;
-  if (!spec) return [];
+  const spec = input.draw;
 
-  const hole = p.holeDown;
+  const hole = known(p.holeDown);
   // A wild card is never thrown away. To the keep rules it reads as an ace.
   const isWild = wildTest(h.wild);
   const v = getVariant(h.variantId);
   if (v.lowball) {
-    const draws = drawsAfter(v.streets, h.streetIndex) + 1;
+    const draws = input.drawsAfter + 1;
     const keep = hole.length === 4 ? drawKeepBadugi(hole, isWild, draws) : drawKeepDeuceSeven(hole, isWild, draws);
     return hole.filter((c) => !keep.includes(c) && !isWild?.(c)).slice(0, spec.max);
   }

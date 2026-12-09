@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createTable, fullDeck, getVariant, legalActions, mulberry32, reduce, seededDeck, shuffle, type TableState, type Wild } from '@calliope/engine';
+import {
+  betInput, createTable, drawInput, fullDeck, getVariant, legalActions, mulberry32, reduce, seatView, seededDeck, shuffle, type TableState, type Wild,
+} from '@calliope/engine';
 import { BOT_PERSONALITIES } from '@calliope/shared';
 import {
   badugiStrength, blindStrength, chenStrength, chooseDiscards, decideAction, deuceSevenStrength, drawKeep, drawKeepBadugi,
@@ -29,7 +31,7 @@ describe('strength', () => {
       h.players[0]!.holeDown = hole;
       h.board = board;
       h.streetIndex = getVariant(variantId).streets.length - 1;
-      return estimateStrength(s, 0);
+      return estimateStrength(seatView(s, 0), 0);
     };
     const board = ['Kd', '9c', '4s', '2h', '7d'];
     const holdemTwoPair = rate('holdem', ['Kh', '9h'], board);
@@ -43,7 +45,7 @@ describe('strength', () => {
   it('is between 0 and 1 during a hand', () => {
     const s = reduce(table(['A', 'B', 'C']), { type: 'start-hand', deck: seededDeck(3) }).state;
     for (let seat = 0; seat < 3; seat++) {
-      const v = estimateStrength(s, seat);
+      const v = estimateStrength(seatView(s, seat), seat);
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(1);
     }
@@ -69,11 +71,11 @@ describe('decideAction', () => {
           while ((s.hand!.stage === 'betting' || s.hand!.stage === 'discarding') && guard++ < 300) {
             const seat = s.hand!.round.actor!;
             if (s.hand!.stage === 'discarding') {
-              const cards = chooseDiscards(s, seat);
+              const cards = chooseDiscards(drawInput(s, seat)!);
               s = reduce(s, { type: 'discard', seat, cards }).state;
               continue;
             }
-            const action = decideAction(s, seat, personality, rng);
+            const action = decideAction(betInput(s, seat)!, personality, rng);
             const legal = legalActions(s, seat)!;
             if (action.type === 'bet' || action.type === 'raise') {
               expect(legal.raise).not.toBeNull();
@@ -100,7 +102,8 @@ describe('wild cards', () => {
     for (const p of h.players) if (p) p.holeDown = ['2c', '7d', '9h', 'Js', '4c'];
     h.stage = 'discarding';
     h.streetIndex = 1;
-    const toss = chooseDiscards(s, h.players.find(Boolean)!.seat);
+    h.round.actor = h.players.find(Boolean)!.seat;
+    const toss = chooseDiscards(drawInput(s, h.round.actor)!);
     expect(toss).not.toContain('2c');
   });
 });
@@ -122,13 +125,14 @@ describe("Blind Man's Bluff", () => {
 
   it('never reads its own card', () => {
     for (const own of ['2c', 'Ah', '7d']) {
-      expect(estimateStrength(dealt(own, ['Ks', '4d']), 0)).toBeCloseTo(estimateStrength(dealt('Qc', ['Ks', '4d']), 0));
+      const rate = (s: TableState): number => estimateStrength(seatView(s, 0), 0);
+      expect(rate(dealt(own, ['Ks', '4d']))).toBeCloseTo(rate(dealt('Qc', ['Ks', '4d'])));
     }
   });
 
   it('reads the table: low cards showing mean yours is likely best', () => {
-    expect(blindStrength(dealt('2c', ['3s', '4d']), 0)).toBeGreaterThan(0.8);
-    expect(blindStrength(dealt('2c', ['As', '4d']), 0)).toBeLessThan(0.05);
+    expect(blindStrength(seatView(dealt('2c', ['3s', '4d']), 0), 0)).toBeGreaterThan(0.8);
+    expect(blindStrength(seatView(dealt('2c', ['As', '4d']), 0), 0)).toBeLessThan(0.05);
   });
 
   it('decides the same whatever its own card is', () => {
@@ -137,7 +141,7 @@ describe("Blind Man's Bluff", () => {
       const seat = s.hand!.round.actor!;
       s.hand!.players[seat]!.holeUp = [own];
       const rng = mulberry32(7);
-      return decideAction(s, seat, 'tight', () => rng(1_000_000) / 1_000_000);
+      return decideAction(betInput(s, seat)!, 'tight', () => rng(1_000_000) / 1_000_000);
     };
     expect(act('2c')).toEqual(act('Ac'));
   });
@@ -201,7 +205,7 @@ describe('Razz', () => {
     h.players[0]!.holeUp = up;
     h.players[1]!.holeUp = theirs;
     h.streetIndex = street;
-    return estimateStrength(s, 0);
+    return estimateStrength(seatView(s, 0), 0);
   }
 
   it('wants five different low cards, not pairs or faces', () => {
@@ -256,6 +260,7 @@ describe('Badugi', () => {
     h.stage = 'discarding';
     h.streetIndex = 1;
     h.players[0]!.holeDown = ['2s', 'Kh', 'Kd', 'Qh'];
-    expect(chooseDiscards(s, 0)).not.toContain('2s');
+    h.round.actor = 0;
+    expect(chooseDiscards(drawInput(s, 0)!)).not.toContain('2s');
   });
 });
