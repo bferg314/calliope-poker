@@ -245,7 +245,8 @@ select {
 }
 
 .btn[disabled],
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   border-color: var(--ink-3);
   color: var(--ink-disabled);
   background: transparent;
@@ -569,6 +570,34 @@ details > summary {
   left: 0;
   background: var(--paper);
   white-space: nowrap;
+}
+
+/* Under a ledger that comes a page at a time: newer at the left, older at the
+   right, where you are between them. One line even on the narrowest phone. */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--ink);
+}
+
+/* Small type, but a full 44px to press on a phone. */
+.pager .btn {
+  min-height: 44px;
+}
+
+/* A quiet button keeps no outline when greyed, or the end that goes nowhere
+   would look like the one to press. */
+.pager .btn[aria-disabled="true"] {
+  border-color: transparent;
+}
+
+.pager .micro {
+  color: var(--ink-2);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .ornament {

@@ -76,6 +76,10 @@ Windows; it falls in an excluded range.
 - **Unit tests** sit in each package's `test/` folder (vitest). Engine changes
   need engine tests; the helpers in `packages/engine/test/helpers.ts` build
   tables and stacked decks.
+- **Database tests** (`packages/server/test/stats-paging.test.ts`) run only when
+  `CALLIOPE_TEST_DATABASE_URL` names a throwaway Postgres (the one under
+  "Isolated databases" will do); `npm test` skips them, and CI runs them in its
+  browser job, which has Postgres.
 - **`packages/web/test/tokens.test.ts`** enforces the design system: every theme
   defines every token, contrast minimums hold, no raw colours or font sizes
   outside `tokens.css`, and no shadows, blurs or gradients.

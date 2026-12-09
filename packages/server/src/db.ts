@@ -355,11 +355,13 @@ export class Db {
   }
 
   /**
-   * One kind of table's totals and recent nights: friends' tables, solo or
-   * trainer, which count apart. Hands follow their room's mode through the
-   * same join, so nothing about a hand is stored twice.
+   * One kind of table's totals and one page of its nights, newest first:
+   * friends' tables, solo or trainer, which count apart. The totals cover
+   * every night, whatever the page; `totals.nights` is how many there are to
+   * page through. Hands follow their room's mode through the same join, so
+   * nothing about a hand is stored twice.
    */
-  async lifetimeStats(userId: string, mode: RoomMode = 'friends'): Promise<{
+  async lifetimeStats(userId: string, mode: RoomMode = 'friends', page: { limit: number; offset: number } = { limit: 15, offset: 0 }): Promise<{
     nights: { code: string; name: string; endedAt: Date; net: number; finalStack: number; totalIn: number; handsPlayed: number }[];
     totals: { nights: number; net: number; handsPlayed: number; handsWon: number; showdownsSeen: number; showdownsWon: number; vpipHands: number; biggestPotWon: number };
   }> {
@@ -367,7 +369,8 @@ export class Db {
       SELECT r.code, r.name, r.ended_at AS "endedAt", rp.net, rp.final_stack AS "finalStack", rp.total_in AS "totalIn", rp.hands_played AS "handsPlayed"
       FROM room_players rp JOIN rooms r ON r.code = rp.room_code
       WHERE rp.user_id = ${userId} AND r.ended_at IS NOT NULL AND r.mode = ${mode}
-      ORDER BY r.ended_at DESC LIMIT 100`;
+      ORDER BY r.ended_at DESC, r.code DESC
+      LIMIT ${page.limit} OFFSET ${page.offset}`;
     const totals = await this.sql<{ nights: number; net: number; handsPlayed: number; handsWon: number; showdownsSeen: number; showdownsWon: number; vpipHands: number; biggestPotWon: number }[]>`
       SELECT count(*)::int AS nights, coalesce(sum(net),0)::int AS net, coalesce(sum(hands_played),0)::int AS "handsPlayed",
         coalesce(sum(hands_won),0)::int AS "handsWon", coalesce(sum(showdowns_seen),0)::int AS "showdownsSeen",

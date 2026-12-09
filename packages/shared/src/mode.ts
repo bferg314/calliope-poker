@@ -16,3 +16,7 @@ export type PracticeMode = (typeof PRACTICE_MODES)[number];
 export function isPractice(mode: RoomMode | undefined | null): mode is PracticeMode {
   return mode === 'solo' || mode === 'trainer';
 }
+
+/** How many past nights the profile shows at once, and the most one request may ask for. */
+export const STATS_PAGE = 15;
+export const MAX_STATS_PAGE = 50;

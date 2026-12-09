@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { hasVariant, getVariant, listVariants, summaryFor, wildLabel, type HandSummary } from '@calliope/engine';
 import { randomUUID } from 'node:crypto';
 import {
-  createRoomSchema, instancePolicySchema, isPractice, roomModeSchema, type PracticeMode, type RoomMode, MAX_TEMPLATES, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
+  createRoomSchema, instancePolicySchema, isPractice, roomModeSchema, type PracticeMode, type RoomMode, MAX_TEMPLATES, MAX_STATS_PAGE, STATS_PAGE, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
   type HandDetail, type HandListItem,
 } from '@calliope/shared';
 import { hashSecret, verifySecret, Limiter, type Auth, type PublicUser } from './auth.js';
@@ -174,12 +174,21 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     return { rooms: s.manager.activeRoomsFor(user.id) };
   });
 
-  /** One kind of table at a time: friends' tables (the default), solo or trainer. */
+  /**
+   * One kind of table at a time: friends' tables (the default), solo or
+   * trainer. The totals cover every night; the nights come a page at a time,
+   * newest first, so a long history costs no more than a short one.
+   */
   app.get('/api/stats/me', async (request, reply) => {
     const user = requireUser(request, reply);
     if (!user) return;
-    const { mode } = z.object({ mode: roomModeSchema.default('friends') }).parse(request.query ?? {});
-    return { mode, ...(await s.db.lifetimeStats(user.id, mode)) };
+    const { mode, limit, offset } = z.object({
+      mode: roomModeSchema.default('friends'),
+      limit: z.coerce.number().int().min(1).max(MAX_STATS_PAGE).default(STATS_PAGE),
+      offset: z.coerce.number().int().min(0).default(0),
+    }).parse(request.query ?? {});
+    const stats = await s.db.lifetimeStats(user.id, mode, { limit, offset });
+    return { mode, ...stats, page: { limit, offset, total: stats.totals.nights } };
   });
 
   // ---- table templates: one identity's saved setups, private to it ----
