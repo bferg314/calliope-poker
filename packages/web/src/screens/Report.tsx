@@ -164,7 +164,7 @@ export function Report({ room }: { room: RoomView }): JSX.Element {
     return { ...r, players, cash: priceNight(players, room.settings.chips) };
   }, [room.report, room.settings.chips]);
   return (
-    <div className="page page-narrow" style={{ maxWidth: 760 }}>
+    <div className="page page-mid">
       <TopBar right={<span className="room-code smallcaps">{room.code}</span>} />
       <div style={{ paddingTop: 'var(--s-4)' }}>
         {report ? <ReportSheet report={report} youId={room.me?.id ?? null} /> : <p className="muted">This session is over.</p>}
@@ -184,7 +184,7 @@ export function Report({ room }: { room: RoomView }): JSX.Element {
  */
 export function FiledReport({ code, report, youId }: { code: string; report: NightReport; youId: string | null }): JSX.Element {
   return (
-    <div className="page page-narrow" style={{ maxWidth: 760 }}>
+    <div className="page page-mid">
       <TopBar right={<span className="room-code smallcaps">{code}</span>} />
       <div style={{ paddingTop: 'var(--s-4)' }}>
         <ReportSheet report={report} youId={youId} />

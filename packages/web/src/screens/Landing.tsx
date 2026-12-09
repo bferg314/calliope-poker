@@ -177,7 +177,7 @@ export function Landing(): JSX.Element {
   };
 
   return (
-    <div className="page page-narrow" style={{ maxWidth: 720 }}>
+    <div className="page page-mid">
       <TopBar />
       <ResumeBanner />
       {/* Top-aligned, a fixed step under the top bar on every size; flex: 1 keeps the folio at the foot. */}

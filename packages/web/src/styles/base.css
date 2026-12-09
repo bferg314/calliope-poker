@@ -429,6 +429,12 @@ details > summary {
   max-width: 560px;
 }
 
+/* Content pages a player moves between (start, profile, a table before you sit,
+   the night report, the server page) share one width, so the top bar holds still. */
+.page-mid {
+  max-width: 720px;
+}
+
 .stack {
   display: flex;
   flex-direction: column;

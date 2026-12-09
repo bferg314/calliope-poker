@@ -76,7 +76,7 @@ export function Profile(): JSX.Element {
 
   const t = stats?.totals;
   return (
-    <div className="page page-narrow" style={{ maxWidth: 720 }}>
+    <div className="page page-mid">
       <TopBar />
       <ResumeBanner />
       <div className="stack" style={{ paddingTop: 'var(--s-4)' }}>

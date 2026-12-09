@@ -98,7 +98,7 @@ export function Server(): JSX.Element {
 
   if (!user?.serverRole) {
     return (
-      <div className="page page-narrow stack">
+      <div className="page page-mid stack">
         <TopBar />
         <h1>Running this server</h1>
         <p className="muted">This page is for the people who run this server. Enter your key on the start page first.</p>
@@ -186,7 +186,7 @@ export function Server(): JSX.Element {
   };
 
   return (
-    <div className="page page-narrow stack" style={{ maxWidth: 760 }}>
+    <div className="page page-mid stack">
       <TopBar />
       <div className="stack">
         <h1>Running this server</h1>
