@@ -1,3 +1,4 @@
+import { poolSizeFrom } from './bot-pool.js';
 export interface Config {
   port: number;
   host: string;
@@ -21,6 +22,8 @@ export interface Config {
   production: boolean;
   /** Directory with the built web app, served in production. */
   webDist: string | null;
+  /** Worker threads for costly bot decisions (BOT_WORKERS); 0 runs them inline. See bot-pool.ts. */
+  botWorkers: number;
 }
 
 // Production sits behind a Cloudflare Tunnel, which appends the real client
@@ -41,5 +44,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     hostKey: env.HOST_KEY?.trim() ? env.HOST_KEY.trim() : null,
     production,
     webDist: env.WEB_DIST ?? (production ? new URL('../../web/dist', import.meta.url).pathname : null),
+    botWorkers: poolSizeFrom(env.BOT_WORKERS),
   };
 }

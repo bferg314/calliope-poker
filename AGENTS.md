@@ -13,7 +13,7 @@ An npm workspaces monorepo (`packages/*`), TypeScript throughout, Node >= 22
 | Package | What lives there |
 |---|---|
 | `packages/engine` | Pure game logic: cards, evaluator, betting, side pots, table state, views, wild cards, and one file per variant in `src/variants/` |
-| `packages/bots` | Bots, each deciding from its seat's own input: the `Bot` interface and registry, the classic rule-based bot (hand strength, discard choices), its pinned decisions in `test/fixtures/`, and a headless match harness |
+| `packages/bots` | Bots, each deciding from its seat's own input: the `Bot` interface and registry, the classic rule-based bot (hand strength, discard choices), its pinned decisions in `test/fixtures/`, sharp (the stronger hold'em bot, `src/sharp/`), a headless match harness and sharp's gate |
 | `packages/shared` | Protocol schemas (zod), room settings, blind/ante levels, cash pricing, policy shared by client and server |
 | `packages/server` | HTTP API + one websocket per room, Postgres (users, stats, hand history) and Redis (live room state), migrations run on boot |
 | `packages/web` | React + Vite client: `screens/`, `components/`, `styles/`, plus Playwright scripts in `e2e/` |
@@ -82,7 +82,7 @@ Windows; it falls in an excluded range.
 - **Browser checks** are plain Node scripts in `packages/web/e2e/`, run with
   `npm run e2e:<name> --workspace @calliope/web` (`dealers-choice`,
   `draw-games`, `draw-keys`, `lobby-and-sharing`, `turn-notification`, `night-report`,
-  `decks`, `controller`, `layout`, `templates`). They take `BASE` (server URL), `OUT`
+  `decks`, `controller`, `layout`, `templates`, `sharp-bots`). They take `BASE` (server URL), `OUT`
   (screenshot folder) and sometimes `SECONDS`.
 - **Layout audit** (`e2e/layout-audit.mjs`) checks every game x table size x
   8 viewports, about 15 minutes. Narrow it with `VARIANTS`, `COUNTS` and
@@ -90,6 +90,16 @@ Windows; it falls in an excluded range.
   twice before trusting a pass.
 - Rebuild the client before screenshots. Many e2e runs in a row trip the
   server's "too many new names" limit; restart the dev server to clear it.
+
+- **Bots ship through the harness.** `npm run harness --workspace @calliope/bots`
+  plays any bots against each other; `npm run gate --workspace @calliope/bots`
+  is the bar sharp's presets must clear (every line above zero at 95%, no
+  errors, inside its time budget). At its default 4,000 deals it takes about
+  100 minutes on one core; split it across cores with `--presets`. Tune on
+  another seed than the one you gate on. Results are in `docs/bots.md`.
+- **The classic fixtures never move.** `test/fixtures/classic.json` pins the
+  classic bots' decisions; a change that breaks that test is wrong, not the
+  fixture.
 
 ### Headless Chrome on the maintainer's Windows machine
 
@@ -187,9 +197,10 @@ minutes a run.
 
 ## Environment gotchas (Windows)
 
-- `.env*` files are blocked for agents, both reading and writing. Assume the
-  maintainer keeps `.env.example` up to date and refer to it in docs. To check
-  one value on the running stack: `docker compose exec app printenv PUBLIC_URL`.
+- Agents may read and edit `.env.example`: variable names and safe placeholder
+  defaults only, never a real secret. Real `.env` files stay off limits, never
+  read or written. To check one value on the running stack:
+  `docker compose exec app printenv <NAME>`.
 - Kill a stale server by port (`netstat -ano | grep :3000`, then
   `taskkill //PID <pid> //F`). Never `taskkill /IM node.exe`, which takes the
   editor down with it.

@@ -4,3 +4,4 @@ export * from './protocol.js';
 export * from './cash.js';
 export * from './policy.js';
 export * from './templates.js';
+export * from './bots.js';

@@ -59,6 +59,9 @@ services:
       SECRET: ${SECRET:-change-me-too}
       # Set this in .env so only you can open tables on this server.
       HOST_KEY: ${HOST_KEY:-}
+      # Worker threads for the sharp bot's decisions. Unset: two on four cores
+      # or more, one below that. 0 runs them on the main thread.
+      BOT_WORKERS: ${BOT_WORKERS:-}
     depends_on:
       postgres:
         condition: service_healthy

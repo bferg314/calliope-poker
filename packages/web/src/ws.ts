@@ -6,7 +6,7 @@ export type SocketStatus = 'connecting' | 'open' | 'closed';
 export interface RoomSocket {
   room: RoomView | null;
   status: SocketStatus;
-  /** The last error from the server; cleared after a few seconds. */
+  /** The last error or notice from the server, shown in a toast; cleared after a few seconds. */
   error: { code: string; message: string; at: number } | null;
   /** Non-recoverable: not a member, no such room, or removed. */
   fatal: { code: string; message: string } | null;
@@ -61,6 +61,8 @@ export function useRoomSocket(code: string | null, enabled: boolean): RoomSocket
           } else {
             setError({ code: msg.code, message: msg.message, at: Date.now() });
           }
+        } else if (msg.type === 'notice') {
+          setError({ code: msg.code, message: msg.message, at: Date.now() });
         } else if (msg.type === 'pong') {
           setSkew(msg.now - Date.now());
         }

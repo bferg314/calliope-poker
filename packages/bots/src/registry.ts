@@ -2,6 +2,7 @@ import type { Action, BetInput, Card, ChooseInput, DecisionInput, DrawInput } fr
 import { BOT_PERSONALITIES, type BotPersonality } from '@calliope/shared';
 import type { Bot, Random } from './bot.js';
 import { classicBot } from './classic.js';
+import { sharpBot } from './sharp/sharp.js';
 
 const bots = new Map<string, Bot>();
 
@@ -30,6 +31,7 @@ export function classicId(personality: BotPersonality): string {
 }
 
 for (const p of BOT_PERSONALITIES) registerBot(classicBot(p));
+for (const p of BOT_PERSONALITIES) registerBot(sharpBot(p));
 
 /** A decision, and whether the bot made it itself or handed it to its fallback. */
 export interface Decided<T> {

@@ -20,6 +20,7 @@ export interface HandDetail {
 }
 import { nameSchema, roomSettingsPatchSchema, wildSchema, type RoomSettings } from './settings.js';
 import type { LevelStakes } from './levels.js';
+import { BOT_KINDS, type BotKind } from './bots.js';
 
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('fold') }),
@@ -40,7 +41,8 @@ export const hostCommandSchema = z.discriminatedUnion('kind', [
   /** Deal one hand now. Used when the table is not dealing automatically. */
   z.object({ kind: z.literal('deal') }),
   z.object({ kind: z.literal('set-settings'), settings: roomSettingsPatchSchema }),
-  z.object({ kind: z.literal('add-bot'), seat: z.number().int().min(0).max(9), personality: z.enum(BOT_PERSONALITIES).optional() }),
+  /** `bot` picks classic (the default) or sharp; sharp only where `sharpFitsTable` allows. */
+  z.object({ kind: z.literal('add-bot'), seat: z.number().int().min(0).max(9), personality: z.enum(BOT_PERSONALITIES).optional(), bot: z.enum(BOT_KINDS).optional() }),
   /** Seat bots in the first `count` open seats, each with a random style. */
   z.object({ kind: z.literal('fill-bots'), count: z.number().int().min(1).max(10) }),
   z.object({ kind: z.literal('remove-player'), playerId: z.string().min(1) }),
@@ -77,6 +79,8 @@ export interface MemberView {
   connected: boolean;
   seat: number | null;
   isHost: boolean;
+  /** Which bot plays a bot's seat; absent for people. */
+  bot?: BotKind;
 }
 
 export interface LedgerEntry {
@@ -247,4 +251,6 @@ export interface RoomView {
 export type ServerMessage =
   | { type: 'snapshot'; room: RoomView }
   | { type: 'error'; code: string; message: string }
+  /** Something the table should know that is not anyone's mistake, such as a bot changing style. */
+  | { type: 'notice'; code: string; message: string }
   | { type: 'pong'; now: number };

@@ -4,6 +4,7 @@ import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import { Auth } from './auth.js';
+import { BotPool } from './bot-pool.js';
 import { loadConfig, trustOneProxy } from './config.js';
 import { Db, connect, migrate } from './db.js';
 import { registerHttp } from './http.js';
@@ -50,7 +51,14 @@ async function main(): Promise<void> {
     );
   }
 
+  // Sharp's decisions run here, off the thread that serves every table.
+  const bots = config.botWorkers > 0
+    ? new BotPool({ size: config.botWorkers, maxQueue: 64, maxWaitMs: 1500, maxRunMs: 1000 }, (msg, extra) => app.log.warn({ extra }, msg))
+    : null;
+  app.log.info(bots ? `${config.botWorkers} bot worker thread(s)` : 'Bot worker threads are off; every bot decides inline');
+
   const manager = new RoomManager({
+    bots,
     publicUrl: config.publicUrl,
     log: (msg, extra) => app.log.warn({ extra }, msg),
     persist: (record) => store.save(record),
@@ -96,6 +104,7 @@ async function main(): Promise<void> {
     app.log.info('Shutting down');
     clearInterval(sweeper);
     await app.close();
+    await bots?.close();
     await store.close();
     await db.close();
     process.exit(0);
