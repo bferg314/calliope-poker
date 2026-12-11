@@ -72,11 +72,28 @@ table, exempt or not: one nobody has had open for that long is closed too.
 ### Practice tables
 
 `POST /api/rooms` with `mode: 'solo'` or `mode: 'trainer'` starts a practice
-table in one step (`RoomManager.startPractice`): six-handed no-limit hold'em,
-nothing wild, no clock and no money (`practiceSettings` in
-`packages/shared/src/practice.ts`), the caller in seat 0 and five sharp bots
-(`PRACTICE_BOT_STYLES`), and the first hand on its way before the call returns.
-Every other field is ignored. The trainer gives 60 seconds a decision, solo 30.
+table in one step (`RoomManager.startPractice`): a six-seat table, nothing
+wild and no money (`practiceSettings` in `packages/shared/src/practice.ts`),
+the caller in seat 0 and five bots (`PRACTICE_BOT_STYLES`), and the first hand
+on its way before the call returns. The trainer gives 60 seconds a decision,
+solo 30.
+
+An optional `practice: { game, length }` says what to deal. `game` is any
+registered variant id, or `dealers-choice` for a dealer's choice of all of
+them; `length` is one of `{ kind: 'open' }`, `{ kind: 'minutes', minutes: 10 | 20 }`
+or `{ kind: 'hands', hands: 10 | 25 | 50 }` (`PRACTICE_LENGTHS`). Open is
+last-player-standing, minutes the `time` end and hands the `hands` end;
+re-buys never run out. Hold'em plays no-limit against sharp; every other game
+plays its usual betting at the default stakes against classic bots
+(`seatedBotKind`, the same rule `fill-bots` follows). The room is named for
+the game ("Solo Omaha"). Absent, it deals hold'em with no set length, as
+before. An unknown game, a choice with a friends' table, or anything but
+hold'em for the trainer is 400 `bad-practice`; a length off the list is 400
+`invalid`. The table has six seats for good, through settings edits and
+restores, so no game can be seated past its player limit. While it holds the
+deal for its owner (sitting out or out of chips), the playing clock stops once
+the hand in progress is done (`clock.held`), and starts again when they can
+play; a pause the host asked for keeps the clock while it lasts.
 
 - Anyone with an identity may start one. `HOST_KEY` and `openTo` do not apply.
 - They have a quota of their own, `maxPracticeTablesPerPerson` in the policy
@@ -86,8 +103,10 @@ Every other field is ignored. The trainer gives 60 seconds a decision, solo 30.
   20 in an hour from one address). Practice tables do not count as public
   tables in use and have no `maxTableMinutes`; the idle rules close them once
   left empty.
-- A second request for the same mode while the first is still running, or up to
-  ten seconds after it, returns the same table rather than opening another.
+- A second request for the same mode, game and length (`practiceKey`, recorded
+  on the room as it is made) while the first is still running, or up to ten
+  seconds after it, returns the same table rather than opening another. A
+  request for something else opens its own table, within the quota.
 - If any step fails, the half-made table is removed from Redis and memory and
   its Postgres row stamped `cancelled_at`, so it holds no quota and does not
   come back on a restart.

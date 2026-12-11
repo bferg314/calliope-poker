@@ -833,6 +833,75 @@ html[data-input='pad'] [data-pad-editing]:focus {
   color: inherit;
 }
 
+/* "Pick a game" and "Trainer length", each under its own button. */
+.play-alone-more {
+  justify-self: start;
+}
+
+/* The solo picker, opened in place under the practice buttons. */
+.practice-picker {
+  gap: var(--s-4);
+}
+
+.picker-part {
+  gap: var(--s-2);
+}
+
+.picker-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  /* A wrapped row sits far enough down that each button's 44px hit pad stays its own. */
+  gap: var(--s-3) var(--s-2);
+}
+
+/* Two columns on a phone, three once the page is wide enough. */
+.game-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+
+@media (min-width: 560px) {
+  .game-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.game-tile {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--s-1);
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  text-align: left;
+  white-space: normal;
+}
+
+.game-tile-name {
+  font-family: var(--font-display);
+  font-size: var(--t-body);
+  font-variant-caps: normal;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.game-tile-line {
+  font-size: var(--t-small);
+  font-variant-caps: normal;
+  letter-spacing: 0;
+  color: var(--ink-2);
+  line-height: 1.3;
+}
+
+.game-tile-last {
+  color: var(--ink);
+}
+
+.game-tile:disabled .game-tile-line {
+  color: inherit;
+}
+
 .code-input {
   text-transform: uppercase;
   letter-spacing: 0.3em;

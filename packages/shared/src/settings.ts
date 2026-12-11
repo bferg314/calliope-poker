@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LEVELS_OFF, levelScheduleSchema, type LevelStakes } from './levels.js';
-import { roomModeSchema } from './mode.js';
+import { practiceChoiceSchema, roomModeSchema } from './mode.js';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
@@ -126,6 +126,11 @@ export const createRoomSchema = z.object({
    * seats the opener and the bots and starts dealing, ignoring the fields above.
    */
   mode: roomModeSchema.optional(),
+  /**
+   * With a practice mode only: the game and the length. Absent, the table
+   * deals hold'em with no set length, as it did before there was a choice.
+   */
+  practice: practiceChoiceSchema.optional(),
 });
 
 /** The stakes a night starts at: level 0 of the ladder. */

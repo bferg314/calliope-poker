@@ -44,6 +44,12 @@ export interface RoomClock {
   levelAnchor: { atMs: number; atHands: number; level: number };
   /** Wall time of the last change, used to discount server downtime on restore. */
   tickedAt: number;
+  /**
+   * The clock is stopped because a practice table is holding the deal for its
+   * owner, who is sitting out or out of chips, rather than for a pause the
+   * host asked for. `pausedAt` marks when the hold began.
+   */
+  held: boolean;
 }
 
 /** Everything about a room that survives a restart. Timers and sockets are rebuilt. */
@@ -80,6 +86,12 @@ export interface RoomRecord {
    * that only the clock or the hand cap called. Absent on older records.
    */
   endRequested?: boolean;
+  /**
+   * A practice table: what the click that made it asked for (`practiceKey`),
+   * so a second click on the same thing lands here and one on something
+   * else does not. Absent on friends' tables and older practice records.
+   */
+  practiceKey?: string;
 }
 
 /** Who a public table counts against. Stays put when the host role moves. */
@@ -89,9 +101,9 @@ export interface RoomQuota {
 }
 
 /** Config that is safe to change at any moment, including mid-hand. */
-export function nonStakeConfigFrom(settings: RoomSettings): Partial<TableConfig> {
+export function nonStakeConfigFrom(settings: RoomSettings, maxSeats: number): Partial<TableConfig> {
   return {
-    maxSeats: 8,
+    maxSeats,
     variantMode: settings.variantMode,
     wild: settings.wild ?? { kind: 'none' },
     betting: settings.betting,
@@ -109,8 +121,11 @@ export function stakeConfigFrom(stakes: LevelStakes): Partial<TableConfig> {
   };
 }
 
-export function tableConfigFrom(settings: RoomSettings): Partial<TableConfig> {
-  return { ...nonStakeConfigFrom(settings), ...stakeConfigFrom(baseStakesOf(settings)) };
+/** Seats at a friends' table. A practice table has PRACTICE_SEATS. Fixed once the table exists. */
+export const FRIENDS_SEATS = 8;
+
+export function tableConfigFrom(settings: RoomSettings, maxSeats: number = FRIENDS_SEATS): Partial<TableConfig> {
+  return { ...nonStakeConfigFrom(settings, maxSeats), ...stakeConfigFrom(baseStakesOf(settings)) };
 }
 
 export function newClock(): RoomClock {
@@ -123,6 +138,7 @@ export function newClock(): RoomClock {
     appliedLevel: 0,
     levelAnchor: { atMs: 0, atHands: 0, level: 0 },
     tickedAt: Date.now(),
+    held: false,
   };
 }
 
@@ -140,6 +156,8 @@ export function newRoom(opts: {
   settings?: Partial<RoomSettings>;
   quota?: RoomQuota | null;
   mode?: RoomMode;
+  maxSeats?: number;
+  practiceKey?: string;
   now: number;
 }): RoomRecord {
   const settings: RoomSettings = { ...DEFAULT_ROOM_SETTINGS, ...(opts.settings ?? {}) };
@@ -152,7 +170,7 @@ export function newRoom(opts: {
     createdAt: opts.now,
     phase: 'lobby',
     settings,
-    table: createTable(tableConfigFrom(settings)),
+    table: createTable(tableConfigFrom(settings, opts.maxSeats)),
     members: { [opts.host.id]: { id: opts.host.id, name: opts.host.name, kind: 'human', joinedAt: opts.now } },
     ledger: {},
     clock: newClock(),
@@ -161,6 +179,7 @@ export function newRoom(opts: {
     endedAt: null,
     report: null,
     quota: opts.quota ?? null,
+    ...(opts.practiceKey ? { practiceKey: opts.practiceKey } : {}),
   };
 }
 
@@ -407,6 +426,7 @@ export function migrateClock(r: RoomRecord, now: number): void {
   legacy.appliedLevel ??= 0;
   legacy.levelAnchor ??= { atMs: 0, atHands: r.hands?.length ?? 0, level: legacy.appliedLevel };
   legacy.tickedAt ??= now;
+  legacy.held ??= false;
   r.clock = legacy as RoomClock;
   r.hands ??= [];
   // Every room saved before practice tables existed was a friends' table.

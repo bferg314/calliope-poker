@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { hasVariant, getVariant, listVariants, summaryFor, wildLabel, type HandSummary } from '@calliope/engine';
 import { randomUUID } from 'node:crypto';
 import {
-  createRoomSchema, instancePolicySchema, isPractice, roomModeSchema, type PracticeMode, type RoomMode, MAX_TEMPLATES, MAX_STATS_PAGE, STATS_PAGE, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
+  createRoomSchema, DEFAULT_PRACTICE_CHOICE, instancePolicySchema, isPractice, practiceChoiceError, practiceKey, type PracticeChoice, roomModeSchema, type PracticeMode, type RoomMode, MAX_TEMPLATES, MAX_STATS_PAGE, STATS_PAGE, nameSchema, phraseSchema, roomCodeSchema, saveTemplateSchema, updateTemplateSchema,
   type HandDetail, type HandListItem,
 } from '@calliope/shared';
 import { hashSecret, verifySecret, Limiter, type Auth, type PublicUser } from './auth.js';
@@ -239,7 +239,11 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
 
   // ---- rooms ----
 
-  /** Practice tables being started, by person and mode, so a double click joins the first. */
+  /**
+   * Practice tables being started, by person and what they asked for (mode,
+   * game and length), so a double click joins the first and a click on
+   * something else makes its own table.
+   */
   const startingPractice = new Map<string, Promise<{ code: string } | { refused: Refusal }>>();
 
   /**
@@ -247,11 +251,12 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
    * seated and dealing before this returns. A second click while the first is
    * still on its way, or just after, gets the same table.
    */
-  const startPractice = async (user: PublicUser, mode: PracticeMode, ip: string): Promise<{ code: string } | { refused: Refusal }> => {
-    const key = `${user.id}:${mode}`;
+  const startPractice = async (user: PublicUser, mode: PracticeMode, choice: PracticeChoice, ip: string): Promise<{ code: string } | { refused: Refusal }> => {
+    const asked = practiceKey(mode, choice);
+    const key = `${user.id}:${asked}`;
     const inFlight = startingPractice.get(key);
     if (inFlight) return inFlight;
-    const recent = s.manager.recentPractice(user.id, mode, Date.now(), PRACTICE_DOUBLE_CLICK_MS);
+    const recent = s.manager.recentPractice(user.id, asked, Date.now(), PRACTICE_DOUBLE_CLICK_MS);
     if (recent) return { code: recent.code };
     const run = (async () => {
       let code = randomRoomCode();
@@ -259,7 +264,7 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
       // No await between admit and startPractice's first step: the quota cannot be raced.
       const admitted = s.policy.admitPractice(user, ip, s.manager.rooms.values());
       if (typeof admitted === 'string') return { refused: admitted };
-      const record = await s.manager.startPractice(user, { mode, code, quota: admitted.quota });
+      const record = await s.manager.startPractice(user, { mode, code, quota: admitted.quota, choice });
       return { code: record.code };
     })();
     startingPractice.set(key, run);
@@ -274,8 +279,13 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
     const user = requireUser(request, reply);
     if (!user) return;
     const body = createRoomSchema.parse(request.body ?? {});
+    if (body.practice) {
+      const refused = practiceChoiceError(body.mode ?? 'friends', body.practice);
+      if (refused) return fail(reply, 400, 'bad-practice', refused);
+    }
     if (isPractice(body.mode)) {
-      const result = await startPractice(user, body.mode, request.ip);
+      // No choice is hold'em with no set length, so an older client deals what it always did.
+      const result = await startPractice(user, body.mode, body.practice ?? DEFAULT_PRACTICE_CHOICE, request.ip);
       if ('refused' in result) return fail(reply, REFUSAL_STATUS[result.refused], result.refused, s.policy.refusalMessage(result.refused));
       return { code: result.code, joinUrl: `${app.publicUrl}/r/${result.code}` };
     }
