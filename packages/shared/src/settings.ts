@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { LEVELS_OFF, levelScheduleSchema, type LevelStakes } from './levels.js';
-import { roomModeSchema } from './mode.js';
+import { practiceChoiceSchema, roomModeSchema } from './mode.js';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
@@ -46,6 +46,9 @@ export const wildSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('rank'), rank: z.number().int().min(2).max(14) }),
 ]);
 
+/** The most hands a night can be set to, extensions included. */
+export const MAX_HANDS_LIMIT = 500;
+
 export const bettingStructureSchema = z.enum(['no-limit', 'pot-limit', 'fixed-limit']);
 
 export const roomSettingsSchema = z.object({
@@ -78,6 +81,8 @@ export const roomSettingsSchema = z.object({
     z.object({ kind: z.literal('time'), minutes: z.number().int().positive().max(24 * 60) }),
     /** A wall-clock deadline in epoch ms; pausing does not push it back. */
     z.object({ kind: z.literal('at'), at: z.number().int().positive() }),
+    /** A number of hands, counted as they settle; the last one is played out. */
+    z.object({ kind: z.literal('hands'), hands: z.number().int().min(1).max(MAX_HANDS_LIMIT) }),
   ]),
   /** Stakes that climb during the night. Level 0 is always the blinds/ante above. */
   levels: levelScheduleSchema.default(LEVELS_OFF),
@@ -121,6 +126,11 @@ export const createRoomSchema = z.object({
    * seats the opener and the bots and starts dealing, ignoring the fields above.
    */
   mode: roomModeSchema.optional(),
+  /**
+   * With a practice mode only: the game and the length. Absent, the table
+   * deals hold'em with no set length, as it did before there was a choice.
+   */
+  practice: practiceChoiceSchema.optional(),
 });
 
 /** The stakes a night starts at: level 0 of the ladder. */

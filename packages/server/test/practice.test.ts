@@ -21,7 +21,8 @@ describe('starting a practice table', () => {
     const r = h.manager.get(code)!.record;
     expect(r.mode).toBe('solo');
     expect(r.phase).toBe('playing');
-    expect(r.name).toBe('Solo practice');
+    expect(r.name).toBe("Solo Texas Hold'em");
+    expect(r.table.seats).toHaveLength(6);
     expect(seatOf(r, 'ann')).toBe(0);
     const bots = Object.values(r.members).filter((m) => m.kind === 'bot');
     expect(bots.map((b) => b.personality)).toEqual([...PRACTICE_BOT_STYLES]);

@@ -5,13 +5,14 @@ import {
 } from '@calliope/engine';
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
 import {
-  BOT_PERSONALITIES, isPractice, PRACTICE_BOT_STYLES, PRACTICE_NAMES, practiceSettings, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, TRAINER_UNFIT_MESSAGE, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
-  type HostCommand, type LevelSchedule, type MemberView, type NightReport, type PracticeMode, type RoomMode, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
+  BOT_PERSONALITIES, DEFAULT_PRACTICE_CHOICE, isPractice, MAX_HANDS_LIMIT, PRACTICE_BOT_STYLES, PRACTICE_SEATS, practiceChoiceError, practiceKey, practiceName,
+  practiceSettings, roomSettingsSchema, seatedBotKind, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, TRAINER_UNFIT_MESSAGE, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
+  type HostCommand, type LevelSchedule, type MemberView, type NightReport, type PracticeChoice, type PracticeMode, type RoomMode, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
 } from '@calliope/shared';
 import type { BotRunner } from './bot-pool.js';
 import {
-  absorbDowntime, buildReport, currentStakes, elapsedPlayingMs, emptyLedger, endsAtOf, levelViewOf, migrateClock,
-  newRoom, nightIsUp, randomRoomCode, remainingMs, seatOf, stakeConfigFrom, stakesAtLevel,
+  absorbDowntime, buildReport, currentStakes, elapsedPlayingMs, emptyLedger, endsAtOf, handCapReached, handsDealt, handsLimitOf,
+  levelViewOf, migrateClock, newRoom, nightIsUp, onLastHand, randomRoomCode, remainingMs, seatOf, stakeConfigFrom, stakesAtLevel,
   nonStakeConfigFrom, targetLevel, type RoomQuota, type RoomRecord,
 } from './room.js';
 
@@ -168,35 +169,50 @@ export class RoomManager {
   /** The synchronous part of `create`: the room is in `rooms` when this returns. */
   private open(
     host: { id: string; name: string },
-    opts: { name?: string; passwordHash?: string | null; settings?: Partial<RoomSettings>; code?: string; quota?: RoomQuota | null; mode?: RoomMode },
+    opts: {
+      name?: string; passwordHash?: string | null; settings?: Partial<RoomSettings>; code?: string; quota?: RoomQuota | null; mode?: RoomMode;
+      maxSeats?: number; practiceKey?: string;
+    },
   ): RoomRuntime {
     let code = opts.code && !this.rooms.has(opts.code) ? opts.code : randomRoomCode();
     while (this.rooms.has(code)) code = randomRoomCode();
     if (opts.settings) roomSettingsSchema.partial().parse(opts.settings);
-    const record = newRoom({ code, host, name: opts.name, passwordHash: opts.passwordHash ?? null, settings: opts.settings, quota: opts.quota ?? null, mode: opts.mode ?? 'friends', now: Date.now() });
+    const record = newRoom({
+      code, host, name: opts.name, passwordHash: opts.passwordHash ?? null, settings: opts.settings, quota: opts.quota ?? null, mode: opts.mode ?? 'friends',
+      maxSeats: opts.maxSeats, practiceKey: opts.practiceKey, now: Date.now(),
+    });
     const rt = this.runtime(record);
     this.rooms.set(code, rt);
     return rt;
   }
 
   /**
-   * Start a practice table in one go: open it, seat the opener and the bots,
-   * and deal. The room is in `rooms` before the first await, so the caller's
+   * Start a practice table in one go: open it with six seats, seat the
+   * opener and five bots, and deal the game and length they chose (hold'em
+   * with no set length when they chose nothing). The room is in `rooms` before the first await, so the caller's
    * admission check cannot be overtaken. If any step fails, whatever was made
    * is thrown away, Redis first, so no stranded lobby holds a quota slot or
    * comes back on a restart.
    */
   async startPractice(
     host: { id: string; name: string },
-    opts: { mode: PracticeMode; code: string; quota: RoomQuota | null },
+    opts: { mode: PracticeMode; code: string; quota: RoomQuota | null; choice?: PracticeChoice },
   ): Promise<RoomRecord> {
-    const rt = this.open(host, { name: PRACTICE_NAMES[opts.mode], settings: practiceSettings(opts.mode), code: opts.code, quota: opts.quota, mode: opts.mode });
+    const choice = opts.choice ?? DEFAULT_PRACTICE_CHOICE;
+    const refused = practiceChoiceError(opts.mode, choice);
+    if (refused) throw new RoomError('bad-practice', refused);
+    const settings = practiceSettings(opts.mode, choice);
+    const rt = this.open(host, {
+      name: practiceName(opts.mode, choice), settings, code: opts.code, quota: opts.quota, mode: opts.mode,
+      maxSeats: PRACTICE_SEATS, practiceKey: practiceKey(opts.mode, choice),
+    });
     try {
       await this.deps.onRoomCreated(rt.record);
       await this.deps.persist(rt.record);
       if (rt.cancelled) throw new RoomError('cancelled', 'That table was closed before it started.');
       this.sit(rt, host.id, 0);
-      PRACTICE_BOT_STYLES.forEach((style, i) => this.addBot(rt, i + 1, style, 'sharp'));
+      const kind = seatedBotKind(opts.mode, settings);
+      PRACTICE_BOT_STYLES.forEach((style, i) => this.addBot(rt, i + 1, style, kind));
       this.host(rt, { kind: 'start' });
       return rt.record;
     } catch (e) {
@@ -206,13 +222,16 @@ export class RoomManager {
   }
 
   /**
-   * A practice table this person started moments ago, so a second click on
-   * the same button lands on the table the first one made.
+   * A practice table this person started moments ago for the same game and
+   * length, so a second click on the same thing lands on the table the first
+   * one made. `key` is `practiceKey(mode, choice)`, as recorded on the room.
    */
-  recentPractice(userId: string, mode: PracticeMode, now: number, withinMs: number): RoomRecord | null {
+  recentPractice(userId: string, key: string, now: number, withinMs: number): RoomRecord | null {
     for (const rt of this.rooms.values()) {
       const r = rt.record;
-      if (!rt.cancelled && r.mode === mode && r.hostId === userId && r.phase !== 'ended' && now - r.createdAt <= withinMs) return r;
+      if (!isPractice(r.mode)) continue;
+      const made = r.practiceKey ?? practiceKey(r.mode, DEFAULT_PRACTICE_CHOICE);
+      if (!rt.cancelled && made === key && r.hostId === userId && r.phase !== 'ended' && now - r.createdAt <= withinMs) return r;
     }
     return null;
   }
@@ -482,7 +501,7 @@ export class RoomManager {
         r.settings = next;
         // Stakes are deliberately left out here: they move only between hands,
         // through applyLevel, so a settings edit cannot change a live bet size.
-        this.dispatch(rt, { type: 'set-config', config: nonStakeConfigFrom(next) }, false);
+        this.dispatch(rt, { type: 'set-config', config: nonStakeConfigFrom(next, r.table.config.maxSeats) }, false);
         // A duration, not an absolute deadline, so an extension survives the edit.
         r.clock.limitMs = next.end.kind === 'time' ? next.end.minutes * 60_000 : null;
         // Extensions are counted against one kind of end; they do not carry to another.
@@ -496,6 +515,9 @@ export class RoomManager {
         }
         this.applyLevel(rt, Date.now());
         this.unseatUnfitSharp(rt);
+        // A raised hand cap takes back the last hand it called; a lowered one
+        // calls it, in afterChange, or ends the night between hands.
+        if (next.end.kind === 'hands') this.releaseLastHand(r, Date.now());
         this.afterChange(rt);
         return;
       }
@@ -506,7 +528,7 @@ export class RoomManager {
         const open = r.table.seats.map((s, i) => (s ? -1 : i)).filter((i) => i !== -1);
         if (open.length === 0) throw new RoomError('table-full', 'Every seat is taken');
         // A practice table fills with sharp while it plays every hand there.
-        const kind: BotKind = isPractice(r.mode) && sharpFitsTable(r.settings) ? 'sharp' : 'classic';
+        const kind = seatedBotKind(r.mode, r.settings);
         for (const seat of open.slice(0, cmd.count)) this.addBot(rt, seat, undefined, kind);
         return;
       }
@@ -522,7 +544,22 @@ export class RoomManager {
       }
       case 'extend': {
         const now = Date.now();
-        const add = cmd.minutes * 60_000;
+        if ((cmd.minutes === undefined) === (cmd.hands === undefined)) {
+          throw new RoomError('bad-extend', 'Add minutes or hands, not both.');
+        }
+        if (cmd.hands !== undefined) {
+          // Hands lengthen only a night that ends on a count of them.
+          if (r.settings.end.kind !== 'hands') throw new RoomError('extend-unit', 'This session does not end after a number of hands. Add minutes instead.');
+          const total = r.settings.end.hands + cmd.hands;
+          if (total > MAX_HANDS_LIMIT) throw new RoomError('extend-too-long', `A session can run to ${MAX_HANDS_LIMIT} hands at most.`);
+          r.settings = { ...r.settings, end: { kind: 'hands', hands: total } };
+          this.releaseLastHand(r, now);
+          this.afterChange(rt);
+          return;
+        }
+        // Minutes never turn a night of so many hands into a timed one.
+        if (r.settings.end.kind === 'hands') throw new RoomError('extend-unit', 'This session ends after a number of hands. Add hands instead.');
+        const add = cmd.minutes! * 60_000;
         const elapsed = elapsedPlayingMs(r, now);
         if (r.settings.end.kind === 'at') {
           // A clock deadline moves later; past it, the N minutes run from now.
@@ -530,7 +567,7 @@ export class RoomManager {
           r.clock.bonusMs += add + overrun;
         } else if (r.clock.limitMs === null) {
           // An open-ended night becomes a timed one, running from now.
-          r.settings = { ...r.settings, end: { kind: 'time', minutes: cmd.minutes } };
+          r.settings = { ...r.settings, end: { kind: 'time', minutes: cmd.minutes! } };
           r.clock.limitMs = add;
           r.clock.bonusMs = elapsed;
         } else {
@@ -538,7 +575,7 @@ export class RoomManager {
           const overrun = Math.max(0, elapsed - (r.clock.limitMs + r.clock.bonusMs));
           r.clock.bonusMs += add + overrun;
         }
-        if (r.phase === 'final-hand') r.phase = 'playing';
+        this.releaseLastHand(r, now);
         this.afterChange(rt);
         return;
       }
@@ -615,9 +652,26 @@ export class RoomManager {
     return true;
   }
 
+  /**
+   * Undo a last hand that the clock or the hand cap called, once an extension
+   * or a raised cap leaves room for more. Never one the host or the server
+   * asked for.
+   */
+  private releaseLastHand(r: RoomRecord, now: number): void {
+    if (r.phase !== 'final-hand' || r.endRequested) return;
+    if (onLastHand(r) || nightIsUp(r, now)) return;
+    r.phase = 'playing';
+  }
+
   private afterChange(rt: RoomRuntime): void {
     if (rt.cancelled) return; // never write a cancelled table back to Redis
-    rt.record.clock.tickedAt = Date.now();
+    const r = rt.record;
+    // Read from what is persisted, so a restart (which turns a last hand into
+    // a pause, and resuming into play) cannot lose it: the hand being played
+    // is the last when the cap says so, or when the end was asked for.
+    if (r.phase === 'playing' && (r.endRequested || (r.table.hand && onLastHand(r)))) r.phase = 'final-hand';
+    this.syncHold(r, Date.now());
+    r.clock.tickedAt = Date.now();
     this.armTimers(rt);
     void this.deps.persist(rt.record).catch((e) => this.deps.log('persist failed', e));
     this.broadcast(rt);
@@ -686,7 +740,7 @@ export class RoomManager {
     }
 
     if (!h && (r.phase === 'playing' || r.phase === 'final-hand')) {
-      if (r.phase === 'final-hand') { this.endNight(rt); return; }
+      if (r.phase === 'final-hand' || handCapReached(r)) { this.endNight(rt); return; }
       // With autoDeal off the host deals each hand by hand, via the `deal` command.
       if (r.settings.autoDeal) this.schedule(rt, 900, () => this.maybeStartHand(rt));
     }
@@ -845,9 +899,34 @@ export class RoomManager {
         r.ledger[st.playerId] = ledger;
       }
     }
-    if (r.phase === 'final-hand') { this.endNight(rt); return; }
+    // The cap counts settled hands, so it ends the night whatever the phase says.
+    if (r.phase === 'final-hand' || handCapReached(r)) { this.endNight(rt); return; }
     if (r.phase === 'playing' && this.nobodyLeftToPlay(r)) { this.endNight(rt); return; }
     this.afterChange(rt);
+  }
+
+  /**
+   * Stop the clock while a practice table holds the deal for its owner, once
+   * the hand in progress is done, and start it again when they can play. A
+   * pause the host asked for owns the clock while it lasts: a hold neither
+   * starts during it nor ends it.
+   */
+  private syncHold(r: RoomRecord, now: number): void {
+    const c = r.clock;
+    if (!isPractice(r.mode) || c.startedAt === null) return;
+    const live = r.phase === 'playing' || r.phase === 'final-hand';
+    const holding = live && r.table.hand === null && !this.ownerInPlay(r);
+    if (holding && !c.held && c.pausedAt === null) {
+      c.pausedAt = now;
+      c.held = true;
+    } else if (!holding && c.held) {
+      // Paused meanwhile: the host's pause keeps the clock stopped from here.
+      if (live && c.pausedAt !== null) {
+        c.pausedMs += Math.max(0, now - c.pausedAt);
+        c.pausedAt = null;
+      }
+      c.held = false;
+    }
   }
 
   /** The owner of a practice table has a seat, chips, and is not sitting out. */
@@ -874,8 +953,9 @@ export class RoomManager {
     // A practice table is for its owner: the bots do not play on without them.
     // Dealing picks up again when they sit back in or buy back in.
     if (isPractice(r.mode) && !this.ownerInPlay(r)) return;
+    if (handCapReached(r)) { this.endNight(rt); return; }
     const now = Date.now();
-    if (nightIsUp(r, now)) r.phase = 'final-hand';
+    if (nightIsUp(r, now) || onLastHand(r)) r.phase = 'final-hand';
     this.applyLevel(rt, now);
     // Both jokers go in every time; the engine takes them out unless jokers are wild.
     const deck = shuffle(fullDeck(2), intOf(rt));
@@ -928,6 +1008,7 @@ export class RoomManager {
   /** End the night: at once between hands, or after the hand being played. */
   private requestEnd(rt: RoomRuntime): void {
     const r = rt.record;
+    r.endRequested = true;
     const h = r.table.hand;
     if (h && h.stage !== 'settled') { r.phase = 'final-hand'; this.afterChange(rt); }
     else this.endNight(rt);
@@ -940,7 +1021,12 @@ export class RoomManager {
    */
   async close(rt: RoomRuntime, reason: CloseReason): Promise<void> {
     const r = rt.record;
-    if (rt.cancelled || r.phase === 'ended' || r.phase === 'final-hand') return;
+    if (rt.cancelled || r.phase === 'ended') return;
+    if (r.phase === 'final-hand') {
+      // Already on its last hand; make sure no extension takes that back.
+      if (!r.endRequested) { r.endRequested = true; this.afterChange(rt); }
+      return;
+    }
     const message = CLOSE_MESSAGES[reason];
     this.deps.log(`closing ${r.code}: ${reason}`);
     if (r.phase === 'lobby') return this.cancelRoom(rt, 'closed', message);
@@ -1050,6 +1136,8 @@ export class RoomManager {
       deadline: rt.deadline,
       lastHand: r.lastHand ? summaryFor(r.lastHand, viewerId) : null,
       handCount: r.hands.length,
+      handsPlayed: handsDealt(r),
+      handsLimit: handsLimitOf(r),
       report: r.report,
       variants: this.variants(),
       joinUrl: `${this.deps.publicUrl}/r/${r.code}`,

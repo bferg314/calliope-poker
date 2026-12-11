@@ -1,22 +1,32 @@
 import { useEffect, useId, useState } from 'react';
-import { fromTemplateSettings, type PracticeMode, type VariantInfo } from '@calliope/shared';
+import {
+  DEALERS_CHOICE, fromTemplateSettings, PRACTICE_LENGTHS, practiceLengthLabel,
+  type PracticeChoice, type PracticeLength, type PracticeMode, type VariantInfo,
+} from '@calliope/shared';
 import { api, ApiError } from '../api.js';
 import { ResumeBanner } from '../components/ResumeBanner.js';
 import { TopBar } from '../components/TopBar.js';
 import { useRouter } from '../router.js';
 import { useSession } from '../session.js';
 import { lastTemplateId, setLastTemplateId, templateSummary, useTemplates } from '../templates.js';
+import {
+  DEFAULT_SOLO, practiceLengthWords, sameLength, savedSolo, savedTrainerLength, saveSolo, saveTrainerLength, shortDescription, soloGameName,
+  type SoloSetup,
+} from '../practice.js';
 
 /**
- * Playing by yourself: each way in has a title and a line about the game it
- * deals. Hold'em is the only game either deals today; when they deal others,
- * the line follows the game chosen, and the buttons stay the way in.
+ * Playing by yourself: each way in has a title and a line about what it
+ * deals, which is the last setup that started a table on this device. Solo
+ * deals any game; the trainer deals hold'em, the one game its coach knows.
  */
-const PLAY_ALONE: { mode: PracticeMode; title: string; line: (game: string) => string }[] = [
-  { mode: 'solo', title: 'Solo', line: (game) => `${game} against five bots.` },
-  { mode: 'trainer', title: 'Trainer', line: (game) => `${game}, with notes on every decision.` },
-];
-const PLAY_ALONE_GAME = "Hold'em";
+const soloLine = (s: SoloSetup): string => {
+  const words = practiceLengthWords(s.length);
+  return `${s.name} against five bots${words ? `, ${words}` : ''}.`;
+};
+const trainerLine = (length: PracticeLength): string => {
+  const words = practiceLengthWords(length);
+  return `Hold'em${words ? ` for ${words}` : ''}, with notes on every decision.`;
+};
 
 const art = (file: string): string => `${import.meta.env.BASE_URL}art/${file}`;
 
@@ -77,14 +87,36 @@ export function Landing(): JSX.Element {
   const templates = useTemplates(creating);
   const [variants, setVariants] = useState<VariantInfo[] | null>(null);
   const [templateId, setTemplateId] = useState<string>(() => lastTemplateId() ?? '');
+  const [solo, setSolo] = useState<SoloSetup>(savedSolo);
+  const [trainerLength, setTrainerLength] = useState<PracticeLength>(savedTrainerLength);
+  /** The picker under the practice buttons: every game for solo, or the trainer's length alone. */
+  const [picker, setPicker] = useState<PracticeMode | null>(null);
+  const [pickLength, setPickLength] = useState<PracticeLength>(solo.length);
+  const [variantsFailed, setVariantsFailed] = useState(false);
+  const [variantsTry, setVariantsTry] = useState(0);
   const ids = useId();
 
-  // A template needs the games on offer to be read, so fetch them only once there are templates.
+  // The games on offer are read for a template or for the solo picker, and only then.
   const hasTemplates = !!templates.list?.length;
+  const wantVariants = hasTemplates || picker === 'solo';
   useEffect(() => {
-    if (!hasTemplates || variants) return;
-    api<VariantInfo[]>('GET', '/api/variants').then(setVariants, () => undefined);
-  }, [hasTemplates, variants]);
+    if (!wantVariants || variants) return;
+    let live = true;
+    setVariantsFailed(false);
+    api<VariantInfo[]>('GET', '/api/variants').then(
+      (v) => { if (live) setVariants(v); },
+      () => { if (live) setVariantsFailed(true); },
+    );
+    return () => { live = false; };
+  }, [wantVariants, variants, variantsTry]);
+
+  // Escape folds the picker away, as its link does.
+  useEffect(() => {
+    if (!picker) return;
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') setPicker(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picker]);
   const template = variants ? templates.list?.find((t) => t.id === templateId) ?? null : null;
   const templateSettings = template && variants ? fromTemplateSettings(template.settings, variants.map((v) => v.id), Date.now()) : null;
 
@@ -131,19 +163,111 @@ export function Landing(): JSX.Element {
     }
   };
 
-  /** One click into a table against the bots: the server seats everyone and deals. */
-  const practice = async (mode: PracticeMode): Promise<void> => {
+  /**
+   * One click into a table against the bots: the server seats everyone and
+   * deals. What started a table becomes what the button deals next time.
+   */
+  const practice = async (mode: PracticeMode, choice: PracticeChoice, name: string): Promise<void> => {
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ code: string }>('POST', '/api/rooms', { mode });
+      const r = await api<{ code: string }>('POST', '/api/rooms', { mode, practice: choice });
+      if (mode === 'solo') saveSolo({ ...choice, name });
+      else saveTrainerLength(choice.length);
       navigate(`/r/${r.code}`);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not start a practice table');
+      // A saved setup this server no longer deals goes back to hold'em with no set length.
+      if (e instanceof ApiError && (e.code === 'bad-practice' || e.code === 'invalid')) {
+        if (mode === 'solo') { saveSolo(null); setSolo(DEFAULT_SOLO); setPickLength(DEFAULT_SOLO.length); }
+        else { saveTrainerLength(null); setTrainerLength(DEFAULT_SOLO.length); }
+        setError('That game is not dealt here any more. Pick another, or deal hold\'em.');
+      } else {
+        setError(e instanceof ApiError ? e.message : 'Could not start a practice table');
+      }
     } finally {
       setBusy(false);
     }
   };
+
+  const playAlone: { mode: PracticeMode; title: string; line: string; deal: () => void; more: string }[] = [
+    { mode: 'solo', title: 'Solo', line: soloLine(solo), deal: () => void practice('solo', solo, solo.name), more: 'Custom Solo' },
+    { mode: 'trainer', title: 'Trainer', line: trainerLine(trainerLength), deal: () => void practice('trainer', { game: 'holdem', length: trainerLength }, "Hold'em"), more: 'Custom Trainer' },
+  ];
+
+  const lengthButtons = (selected: PracticeLength, onPick: (l: PracticeLength) => void, label: string): JSX.Element => (
+    <div className="picker-lengths" role="radiogroup" aria-label={label}>
+      {PRACTICE_LENGTHS.map((l) => {
+        const on = sameLength(l, selected);
+        return (
+          <button
+            key={practiceLengthLabel(l)}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={busy}
+            className={`btn btn-small ${on ? 'btn-ink' : ''}`}
+            onClick={() => onPick(l)}
+          >
+            {practiceLengthLabel(l)}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const tiles: { id: string; name: string; line: string }[] = variants
+    ? [
+      ...variants.map((v) => ({ id: v.id, name: soloGameName(v.id, variants), line: shortDescription(v.description) })),
+      { id: DEALERS_CHOICE, name: "Dealer's choice", line: 'Every game, picked by whoever deals.' },
+    ]
+    : [];
+
+  const pickerPanel = picker === 'solo' ? (
+    <div className="panel stack practice-picker" id={`${ids}-picker`}>
+      <div className="stack picker-part">
+        <span className="label" id={`${ids}-length`}>length</span>
+        {lengthButtons(pickLength, setPickLength, 'Length')}
+      </div>
+      <div className="stack picker-part">
+        <span className="label">game</span>
+        {variants ? (
+          <div className="game-tiles">
+            {tiles.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className="btn game-tile"
+                disabled={busy}
+                data-game={t.id}
+                aria-describedby={`${ids}-tile-${t.id}`}
+                onClick={() => void practice('solo', { game: t.id, length: pickLength }, t.name)}
+              >
+                <span className="game-tile-name">{t.name}</span>
+                <span className="game-tile-line" id={`${ids}-tile-${t.id}`}>
+                  {t.id === solo.game && <span className="label game-tile-last">last played · </span>}
+                  {t.line}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : variantsFailed ? (
+          <div className="row">
+            <span className="micro">Could not load the games.</span>
+            <button type="button" className="btn btn-small" onClick={() => setVariantsTry((n) => n + 1)}>Try again</button>
+          </div>
+        ) : (
+          <span className="micro">Reading the games.</span>
+        )}
+      </div>
+      <p className="micro" style={{ margin: 0 }}>Tap a game to deal it. Solo deals that game and length next time.</p>
+    </div>
+  ) : picker === 'trainer' ? (
+    <div className="panel stack practice-picker" id={`${ids}-picker`}>
+      <span className="label">trainer length</span>
+      {lengthButtons(trainerLength, (l) => void practice('trainer', { game: 'holdem', length: l }, "Hold'em"), 'Trainer length')}
+      <p className="micro" style={{ margin: 0 }}>Tap a length to deal hold&apos;em with the coach. The trainer keeps it for next time.</p>
+    </div>
+  ) : null;
 
   const practiceBlock = (
     <div className="stack play-alone">
@@ -151,7 +275,7 @@ export function Landing(): JSX.Element {
         <span className="micro">Or play by yourself</span>
       </div>
       <div className="play-alone-buttons">
-        {PLAY_ALONE.map((p) => (
+        {playAlone.map((p) => (
           <button
             key={p.mode}
             type="button"
@@ -159,13 +283,30 @@ export function Landing(): JSX.Element {
             disabled={busy}
             aria-labelledby={`${ids}-${p.mode}-title`}
             aria-describedby={`${ids}-${p.mode}-line`}
-            onClick={() => void practice(p.mode)}
+            onClick={p.deal}
           >
             <span className="play-alone-title" id={`${ids}-${p.mode}-title`}>{p.title}</span>
-            <span className="play-alone-line" id={`${ids}-${p.mode}-line`}>{p.line(PLAY_ALONE_GAME)}</span>
+            <span className="play-alone-line" id={`${ids}-${p.mode}-line`}>{p.line}</span>
+          </button>
+        ))}
+        {playAlone.map((p) => (
+          <button
+            key={`${p.mode}-more`}
+            type="button"
+            className="btn btn-quiet btn-small play-alone-more"
+            aria-expanded={picker === p.mode}
+            aria-controls={picker === p.mode ? `${ids}-picker` : undefined}
+            onClick={() => {
+              if (picker === p.mode) { setPicker(null); return; }
+              if (p.mode === 'solo') setPickLength(solo.length);
+              setPicker(p.mode);
+            }}
+          >
+            {p.more}
           </button>
         ))}
       </div>
+      {pickerPanel}
       {error && !claiming && !creating && <div className="error">{error}</div>}
     </div>
   );

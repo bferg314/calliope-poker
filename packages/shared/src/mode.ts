@@ -17,6 +17,24 @@ export function isPractice(mode: RoomMode | undefined | null): mode is PracticeM
   return mode === 'solo' || mode === 'trainer';
 }
 
+/**
+ * How long a practice session runs. A fixed list rather than free numbers, so
+ * the picker, the server and the tests agree on it.
+ */
+export const practiceLengthSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('open') }),
+  z.object({ kind: z.literal('minutes'), minutes: z.union([z.literal(10), z.literal(20)]) }),
+  z.object({ kind: z.literal('hands'), hands: z.union([z.literal(10), z.literal(25), z.literal(50)]) }),
+]);
+export type PracticeLength = z.infer<typeof practiceLengthSchema>;
+
+/** A game (a variant id, or `dealers-choice`) and a length. */
+export const practiceChoiceSchema = z.object({
+  game: z.string().min(2).max(32),
+  length: practiceLengthSchema,
+});
+export type PracticeChoice = z.infer<typeof practiceChoiceSchema>;
+
 /** How many past nights the profile shows at once, and the most one request may ask for. */
 export const STATS_PAGE = 15;
 export const MAX_STATS_PAGE = 50;

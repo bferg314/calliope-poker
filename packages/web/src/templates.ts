@@ -77,7 +77,8 @@ export function templateSummary(s: RoomSettings, variants: VariantInfo[]): strin
   const wild = s.wild.kind === 'none' ? null : wildLabel(s.wild);
   const end = s.end.kind === 'time'
     ? `${s.end.minutes} min`
-    : s.end.kind === 'at' ? `ends ${fmtTime(s.end.at)}` : 'last one standing';
+    : s.end.kind === 'at' ? `ends ${fmtTime(s.end.at)}`
+    : s.end.kind === 'hands' ? `${s.end.hands} hands` : 'last one standing';
   return [game, wild, stakes, `${fmt(s.chips.buyInChips)} chips`, end].filter(Boolean).join(' · ');
 }
 

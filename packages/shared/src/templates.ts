@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DEFAULT_ROOM_SETTINGS, roomSettingsSchema, type RoomSettings } from './settings.js';
+import { DEFAULT_ROOM_SETTINGS, MAX_HANDS_LIMIT, roomSettingsSchema, type RoomSettings } from './settings.js';
 
 /**
  * A host's saved table setup, to deal a new table from or load into the
@@ -19,6 +19,7 @@ export const templateNameSchema = z.string().trim().min(1, 'Give the template a 
 export const templateEndSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('last-standing') }),
   z.object({ kind: z.literal('time'), minutes: z.number().int().positive().max(24 * 60) }),
+  z.object({ kind: z.literal('hands'), hands: z.number().int().min(1).max(MAX_HANDS_LIMIT) }),
   z.object({ kind: z.literal('clock'), hour: z.number().int().min(0).max(23), minute: z.number().int().min(0).max(59) }),
 ]);
 

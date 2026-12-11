@@ -18,7 +18,7 @@ export interface HandDetail {
   hand: HandSummaryView;
   variantName: string;
 }
-import { nameSchema, roomSettingsPatchSchema, wildSchema, type RoomSettings } from './settings.js';
+import { MAX_HANDS_LIMIT, nameSchema, roomSettingsPatchSchema, wildSchema, type RoomSettings } from './settings.js';
 import type { LevelStakes } from './levels.js';
 import { BOT_KINDS, type BotKind } from './bots.js';
 import type { RoomMode } from './mode.js';
@@ -47,7 +47,15 @@ export const hostCommandSchema = z.discriminatedUnion('kind', [
   /** Seat bots in the first `count` open seats, each with a random style. */
   z.object({ kind: z.literal('fill-bots'), count: z.number().int().min(1).max(10) }),
   z.object({ kind: z.literal('remove-player'), playerId: z.string().min(1) }),
-  z.object({ kind: z.literal('extend'), minutes: z.number().int().positive().max(600) }),
+  /**
+   * Lengthen the night by exactly one of minutes or hands, whichever its end
+   * counts; the server refuses the other one, and both or neither.
+   */
+  z.object({
+    kind: z.literal('extend'),
+    minutes: z.number().int().positive().max(600).optional(),
+    hands: z.number().int().positive().max(MAX_HANDS_LIMIT).optional(),
+  }),
   z.object({ kind: z.literal('end-night') }),
   /** Throw the table away before a single hand has been dealt. */
   z.object({ kind: z.literal('cancel-room') }),
@@ -237,7 +245,16 @@ export interface RoomView {
   deadline: number | null;
   /** The last settled hand, as this viewer may see it: folded hands stay face down. */
   lastHand: HandSummaryView | null;
+  /** Hands settled so far tonight. */
   handCount: number;
+  /**
+   * The number of the hand on the table, or of the one that just settled while
+   * it is still on screen; between hands, the hands settled. It moves up as a
+   * hand is dealt, never as one settles.
+   */
+  handsPlayed: number;
+  /** The hand the night ends on, when it ends after a number of hands; else null. */
+  handsLimit: number | null;
   report: NightReport | null;
   variants: VariantInfo[];
   /**

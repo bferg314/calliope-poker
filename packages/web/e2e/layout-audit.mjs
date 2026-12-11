@@ -16,7 +16,7 @@
 //   - cards are big enough to read (own, board, and opponents' face-up cards);
 //   - the table does not jump between hands.
 //
-// It also walks the landing page, lobby, profile and night report for overflow
+// It also walks the landing page (with the solo picker open, too), lobby, profile and night report for overflow
 // and tap targets, and checks the landing page's art: the right image each side
 // of 560px, fitting the width, at most 48px under the top bar, with "Open a table" in view (and, on a host-only
 // server, the guest's landing before the audit unlocks, with the code field and
@@ -497,6 +497,16 @@ if (MAIN_SHARD) {
     const where = `landing art @${vp.tag}`;
     for (const p of await landingArt('Open a table')) fail(where, p);
   }
+}
+// The solo picker, opened in place on the landing page, at every viewport.
+if (MAIN_SHARD) {
+  await page.getByRole('button', { name: 'Custom Solo' }).click();
+  await page.locator('.game-tile').first().waitFor({ timeout: 10_000 });
+  for (const vp of VIEWPORTS) {
+    await page.setViewportSize(vp);
+    await check(`landing, solo picker open @${vp.tag}`, { shot: `landing-picker-${vp.tag}.png` });
+  }
+  await page.getByRole('button', { name: 'Custom Solo' }).click();
 }
 
 // ---- Every game at every table size ----

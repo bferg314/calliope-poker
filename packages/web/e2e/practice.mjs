@@ -12,6 +12,11 @@
 //      turn, folded away and back, and the review after a hand; set to advise
 //      after you act, it gives nothing away at your turn and shows sharp's
 //      answer beside yours once you have acted
+//   6. on a phone (360x640), "Custom Solo" opens the picker in place, with no
+//      sideways scroll; a game tile deals that game at the chosen length (the
+//      request carries one of the listed lengths), the top bar counts the
+//      hands, Solo deals the same next time, and with the cap lowered through
+//      the host's settings command the session plays to its report
 //   BASE=http://localhost:3000 OUT=./shots EXE=/path/to/chrome node e2e/practice.mjs
 import { chromium } from 'playwright';
 import path from 'node:path';
@@ -261,6 +266,56 @@ check('the choice of advice after you act stays on this device', (await page.get
 }
 await page.getByRole('radio', { name: 'before I act' }).click();
 await endNight(page);
+
+// ---- 6. the picker, on a phone ----
+{
+  const LENGTHS = ['open', 'm10', 'm20', 'h10', 'h25', 'h50'];
+  const lengthKey = (l) => (l?.kind === 'minutes' ? `m${l.minutes}` : l?.kind === 'hands' ? `h${l.hands}` : l?.kind);
+  const { context, page: phone } = await newPlayer({ width: 360, height: 640 });
+  await phone.getByRole('button', { name: 'Custom Solo' }).click();
+  await phone.locator('.game-tile[data-game="razz"]').waitFor({ timeout: 10_000 });
+  check('the picker lists every game and dealer\'s choice', (await phone.locator('.game-tile').count()) === 15);
+  const wide = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check('and fits a phone with no sideways scroll', wide <= 0, `${wide}px over`);
+  await phone.screenshot({ path: path.join(OUT, 'practice-picker-phone.png'), fullPage: true });
+  await phone.keyboard.press('Escape');
+  check('Escape folds it away', (await phone.locator('.practice-picker').count()) === 0);
+  await phone.getByRole('button', { name: 'Custom Solo' }).click();
+  await phone.getByRole('radio', { name: '10 hands' }).click();
+  const asked = phone.waitForRequest((r) => r.url().endsWith('/api/rooms') && r.method() === 'POST');
+  await phone.locator('.game-tile[data-game="razz"]').click();
+  const body = (await asked).postDataJSON();
+  check('a tile asks for its game at a listed length', body.mode === 'solo' && body.practice?.game === 'razz' && LENGTHS.includes(lengthKey(body.practice?.length)) && lengthKey(body.practice.length) === 'h10', JSON.stringify(body));
+  await phone.waitForSelector('.table-screen');
+  const code = codeOf(phone);
+  check('it deals razz against five bots', (await phone.locator('.seat').count()) === 5
+    && /razz/i.test(await phone.locator('.game-strip').innerText().catch(() => '')));
+  await phone.locator('[data-hands]').waitFor({ timeout: 10_000 });
+  check('the top bar counts the hands', /^hand \d+ of 10$/.test(await phone.locator('[data-hands]').innerText()), await phone.locator('[data-hands]').innerText());
+  await phone.screenshot({ path: path.join(OUT, 'practice-razz-phone.png') });
+
+  // Lower the cap to one hand, as the host's own settings command does.
+  const sent = await phone.evaluate((c) => new Promise((resolve) => {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/rooms/${c}`);
+    ws.onopen = () => { ws.send(JSON.stringify({ type: 'host', command: { kind: 'set-settings', settings: { end: { kind: 'hands', hands: 1 } } } })); setTimeout(() => { ws.close(); resolve(true); }, 500); };
+    ws.onerror = () => resolve(false);
+  }), code);
+  check('the host lowers the cap to one hand', sent);
+  // Play it out: check or call, discard nothing to think about (razz has no draw).
+  const until = Date.now() + SECONDS * 1000;
+  while (Date.now() < until && (await phone.locator('.report-hero').count()) === 0) {
+    const act = phone.locator('.action-bar .btn-ink:not([disabled])').filter({ hasText: /^(check|call)/i }).first();
+    if (await act.count()) await act.click().catch(() => {});
+    else await phone.waitForTimeout(300);
+  }
+  check('the session plays to its report', (await phone.locator('.report-hero').count()) === 1);
+  await phone.screenshot({ path: path.join(OUT, 'practice-razz-report.png') });
+
+  await phone.goto(BASE + '/');
+  const line = await phone.locator('.play-alone-btn').first().locator('.play-alone-line').innerText();
+  check('Solo now deals the same game and length', line === 'Razz against five bots, 10 hands.', line);
+  await context.close();
+}
 
 await browser.close();
 log(failures ? `${failures} failure(s)` : 'all good');
