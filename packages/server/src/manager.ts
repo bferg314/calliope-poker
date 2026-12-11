@@ -5,13 +5,13 @@ import {
 } from '@calliope/engine';
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
 import {
-  BOT_PERSONALITIES, isPractice, PRACTICE_BOT_STYLES, PRACTICE_NAMES, practiceSettings, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, TRAINER_UNFIT_MESSAGE, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
+  BOT_PERSONALITIES, isPractice, MAX_HANDS_LIMIT, PRACTICE_BOT_STYLES, PRACTICE_NAMES, practiceSettings, roomSettingsSchema, sameStakes, SHARP_UNFIT_MESSAGE, sharpFitsTable, TRAINER_UNFIT_MESSAGE, type ActiveRoom, type BotKind, type BotPersonality, type ClientMessage,
   type HostCommand, type LevelSchedule, type MemberView, type NightReport, type PracticeMode, type RoomMode, type RoomSettings, type RoomView, type ServerMessage, type VariantInfo,
 } from '@calliope/shared';
 import type { BotRunner } from './bot-pool.js';
 import {
-  absorbDowntime, buildReport, currentStakes, elapsedPlayingMs, emptyLedger, endsAtOf, levelViewOf, migrateClock,
-  newRoom, nightIsUp, randomRoomCode, remainingMs, seatOf, stakeConfigFrom, stakesAtLevel,
+  absorbDowntime, buildReport, currentStakes, elapsedPlayingMs, emptyLedger, endsAtOf, handCapReached, handsDealt, handsLimitOf,
+  levelViewOf, migrateClock, newRoom, nightIsUp, onLastHand, randomRoomCode, remainingMs, seatOf, stakeConfigFrom, stakesAtLevel,
   nonStakeConfigFrom, targetLevel, type RoomQuota, type RoomRecord,
 } from './room.js';
 
@@ -496,6 +496,9 @@ export class RoomManager {
         }
         this.applyLevel(rt, Date.now());
         this.unseatUnfitSharp(rt);
+        // A raised hand cap takes back the last hand it called; a lowered one
+        // calls it, in afterChange, or ends the night between hands.
+        if (next.end.kind === 'hands') this.releaseLastHand(r, Date.now());
         this.afterChange(rt);
         return;
       }
@@ -522,7 +525,22 @@ export class RoomManager {
       }
       case 'extend': {
         const now = Date.now();
-        const add = cmd.minutes * 60_000;
+        if ((cmd.minutes === undefined) === (cmd.hands === undefined)) {
+          throw new RoomError('bad-extend', 'Add minutes or hands, not both.');
+        }
+        if (cmd.hands !== undefined) {
+          // Hands lengthen only a night that ends on a count of them.
+          if (r.settings.end.kind !== 'hands') throw new RoomError('extend-unit', 'This session does not end after a number of hands. Add minutes instead.');
+          const total = r.settings.end.hands + cmd.hands;
+          if (total > MAX_HANDS_LIMIT) throw new RoomError('extend-too-long', `A session can run to ${MAX_HANDS_LIMIT} hands at most.`);
+          r.settings = { ...r.settings, end: { kind: 'hands', hands: total } };
+          this.releaseLastHand(r, now);
+          this.afterChange(rt);
+          return;
+        }
+        // Minutes never turn a night of so many hands into a timed one.
+        if (r.settings.end.kind === 'hands') throw new RoomError('extend-unit', 'This session ends after a number of hands. Add hands instead.');
+        const add = cmd.minutes! * 60_000;
         const elapsed = elapsedPlayingMs(r, now);
         if (r.settings.end.kind === 'at') {
           // A clock deadline moves later; past it, the N minutes run from now.
@@ -530,7 +548,7 @@ export class RoomManager {
           r.clock.bonusMs += add + overrun;
         } else if (r.clock.limitMs === null) {
           // An open-ended night becomes a timed one, running from now.
-          r.settings = { ...r.settings, end: { kind: 'time', minutes: cmd.minutes } };
+          r.settings = { ...r.settings, end: { kind: 'time', minutes: cmd.minutes! } };
           r.clock.limitMs = add;
           r.clock.bonusMs = elapsed;
         } else {
@@ -538,7 +556,7 @@ export class RoomManager {
           const overrun = Math.max(0, elapsed - (r.clock.limitMs + r.clock.bonusMs));
           r.clock.bonusMs += add + overrun;
         }
-        if (r.phase === 'final-hand') r.phase = 'playing';
+        this.releaseLastHand(r, now);
         this.afterChange(rt);
         return;
       }
@@ -615,9 +633,25 @@ export class RoomManager {
     return true;
   }
 
+  /**
+   * Undo a last hand that the clock or the hand cap called, once an extension
+   * or a raised cap leaves room for more. Never one the host or the server
+   * asked for.
+   */
+  private releaseLastHand(r: RoomRecord, now: number): void {
+    if (r.phase !== 'final-hand' || r.endRequested) return;
+    if (onLastHand(r) || nightIsUp(r, now)) return;
+    r.phase = 'playing';
+  }
+
   private afterChange(rt: RoomRuntime): void {
     if (rt.cancelled) return; // never write a cancelled table back to Redis
-    rt.record.clock.tickedAt = Date.now();
+    const r = rt.record;
+    // Read from what is persisted, so a restart (which turns a last hand into
+    // a pause, and resuming into play) cannot lose it: the hand being played
+    // is the last when the cap says so, or when the end was asked for.
+    if (r.phase === 'playing' && (r.endRequested || (r.table.hand && onLastHand(r)))) r.phase = 'final-hand';
+    r.clock.tickedAt = Date.now();
     this.armTimers(rt);
     void this.deps.persist(rt.record).catch((e) => this.deps.log('persist failed', e));
     this.broadcast(rt);
@@ -686,7 +720,7 @@ export class RoomManager {
     }
 
     if (!h && (r.phase === 'playing' || r.phase === 'final-hand')) {
-      if (r.phase === 'final-hand') { this.endNight(rt); return; }
+      if (r.phase === 'final-hand' || handCapReached(r)) { this.endNight(rt); return; }
       // With autoDeal off the host deals each hand by hand, via the `deal` command.
       if (r.settings.autoDeal) this.schedule(rt, 900, () => this.maybeStartHand(rt));
     }
@@ -845,7 +879,8 @@ export class RoomManager {
         r.ledger[st.playerId] = ledger;
       }
     }
-    if (r.phase === 'final-hand') { this.endNight(rt); return; }
+    // The cap counts settled hands, so it ends the night whatever the phase says.
+    if (r.phase === 'final-hand' || handCapReached(r)) { this.endNight(rt); return; }
     if (r.phase === 'playing' && this.nobodyLeftToPlay(r)) { this.endNight(rt); return; }
     this.afterChange(rt);
   }
@@ -874,8 +909,9 @@ export class RoomManager {
     // A practice table is for its owner: the bots do not play on without them.
     // Dealing picks up again when they sit back in or buy back in.
     if (isPractice(r.mode) && !this.ownerInPlay(r)) return;
+    if (handCapReached(r)) { this.endNight(rt); return; }
     const now = Date.now();
-    if (nightIsUp(r, now)) r.phase = 'final-hand';
+    if (nightIsUp(r, now) || onLastHand(r)) r.phase = 'final-hand';
     this.applyLevel(rt, now);
     // Both jokers go in every time; the engine takes them out unless jokers are wild.
     const deck = shuffle(fullDeck(2), intOf(rt));
@@ -928,6 +964,7 @@ export class RoomManager {
   /** End the night: at once between hands, or after the hand being played. */
   private requestEnd(rt: RoomRuntime): void {
     const r = rt.record;
+    r.endRequested = true;
     const h = r.table.hand;
     if (h && h.stage !== 'settled') { r.phase = 'final-hand'; this.afterChange(rt); }
     else this.endNight(rt);
@@ -940,7 +977,12 @@ export class RoomManager {
    */
   async close(rt: RoomRuntime, reason: CloseReason): Promise<void> {
     const r = rt.record;
-    if (rt.cancelled || r.phase === 'ended' || r.phase === 'final-hand') return;
+    if (rt.cancelled || r.phase === 'ended') return;
+    if (r.phase === 'final-hand') {
+      // Already on its last hand; make sure no extension takes that back.
+      if (!r.endRequested) { r.endRequested = true; this.afterChange(rt); }
+      return;
+    }
     const message = CLOSE_MESSAGES[reason];
     this.deps.log(`closing ${r.code}: ${reason}`);
     if (r.phase === 'lobby') return this.cancelRoom(rt, 'closed', message);
@@ -1050,6 +1092,8 @@ export class RoomManager {
       deadline: rt.deadline,
       lastHand: r.lastHand ? summaryFor(r.lastHand, viewerId) : null,
       handCount: r.hands.length,
+      handsPlayed: handsDealt(r),
+      handsLimit: handsLimitOf(r),
       report: r.report,
       variants: this.variants(),
       joinUrl: `${this.deps.publicUrl}/r/${r.code}`,

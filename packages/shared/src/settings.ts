@@ -46,6 +46,9 @@ export const wildSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('rank'), rank: z.number().int().min(2).max(14) }),
 ]);
 
+/** The most hands a night can be set to, extensions included. */
+export const MAX_HANDS_LIMIT = 500;
+
 export const bettingStructureSchema = z.enum(['no-limit', 'pot-limit', 'fixed-limit']);
 
 export const roomSettingsSchema = z.object({
@@ -78,6 +81,8 @@ export const roomSettingsSchema = z.object({
     z.object({ kind: z.literal('time'), minutes: z.number().int().positive().max(24 * 60) }),
     /** A wall-clock deadline in epoch ms; pausing does not push it back. */
     z.object({ kind: z.literal('at'), at: z.number().int().positive() }),
+    /** A number of hands, counted as they settle; the last one is played out. */
+    z.object({ kind: z.literal('hands'), hands: z.number().int().min(1).max(MAX_HANDS_LIMIT) }),
   ]),
   /** Stakes that climb during the night. Level 0 is always the blinds/ante above. */
   levels: levelScheduleSchema.default(LEVELS_OFF),

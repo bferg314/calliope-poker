@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSPropertie
 import {
   betInputFromView, getVariant, labelInSentence, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
-import { isPractice, SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
+import { isPractice, MAX_HANDS_LIMIT, SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
 import { spotFrom } from '../betSizing.js';
 import { Board, Pot } from '../components/Board.js';
 import { Card } from '../components/Card.js';
@@ -640,6 +640,16 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
             {room.code}
           </button>
         )}
+        {room.handsLimit !== null && (
+          // A session of so many hands counts them where a timed one shows its clock.
+          <span
+            className={`clock ${room.phase === 'final-hand' ? 'final' : ''}`}
+            title="Hands in this session"
+            data-hands={`${room.handsPlayed}/${room.handsLimit}`}
+          >
+            {room.phase === 'final-hand' ? 'last hand' : `hand ${Math.max(1, room.handsPlayed)} of ${room.handsLimit}`}
+          </span>
+        )}
         {clockLeft !== null && (
           <span
             className={`clock ${room.phase === 'final-hand' ? 'final' : ''}`}
@@ -761,7 +771,13 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                   {!room.settings.autoDeal && room.phase === 'playing' && !hand && (
                     <button className="btn" onClick={() => socket.send({ type: 'host', command: { kind: 'deal' } })}>Deal the next hand</button>
                   )}
-                  <button className="btn" onClick={() => socket.send({ type: 'host', command: { kind: 'extend', minutes: 15 } })}>Add 15 minutes</button>
+                  {room.settings.end.kind === 'hands' ? (
+                    room.settings.end.hands + 10 <= MAX_HANDS_LIMIT && (
+                      <button className="btn" onClick={() => socket.send({ type: 'host', command: { kind: 'extend', hands: 10 } })}>Add 10 hands</button>
+                    )
+                  ) : (
+                    <button className="btn" onClick={() => socket.send({ type: 'host', command: { kind: 'extend', minutes: 15 } })}>Add 15 minutes</button>
+                  )}
                   {table.seats.some((s) => s === null) && (
                     // Folded to one line until asked for, so the menu stays short enough
                     // on a phone not to cover the action bar. The slider needs clicks of

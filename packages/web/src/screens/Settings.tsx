@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  baseStakesOf, BOT_PERSONALITIES, chipUnitOf, DEFAULT_GROWTH, DEFAULT_MAX_LEVEL, ladderOptsOf, levelLadder, nextOccurrence,
+  baseStakesOf, BOT_PERSONALITIES, chipUnitOf, DEFAULT_GROWTH, DEFAULT_MAX_LEVEL, ladderOptsOf, levelLadder, MAX_HANDS_LIMIT, nextOccurrence,
   type LevelSchedule, type RoomSettings, type VariantInfo,
 } from '@calliope/shared';
 import { Chip } from '../components/Chip.js';
@@ -155,7 +155,12 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
   const levelsLine = levels.kind === 'off' ? 'fixed' : levels.kind === 'time' ? `up every ${levels.everyMinutes} min` : `up every ${levels.everyHands} hands`;
   const endWhen = draft.end.kind === 'time' ? `after ${draft.end.minutes} minutes`
     : draft.end.kind === 'at' ? `at ${clockTime(draft.end.at)}`
+    : draft.end.kind === 'hands' ? `after ${draft.end.hands} ${draft.end.hands === 1 ? 'hand' : 'hands'}`
     : 'last one standing';
+  // A cap on hands is set by the solo picker, not offered here; a table or
+  // template that has one still shows it, and its host can change the count.
+  const showHands = draft.end.kind === 'hands' || settings.end.kind === 'hands';
+  const handsDefault = settings.end.kind === 'hands' ? settings.end.hands : 25;
   const endLine = `${endWhen} · ${draft.autoDeal ? 'deals itself' : 'the host deals'}`;
 
   return (
@@ -392,6 +397,22 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
                 </>
               )}
             </div>
+            {showHands && (
+              <>
+                <label className="check">
+                  <input type="radio" name="end" disabled={ro} checked={draft.end.kind === 'hands'} onChange={() => set('end', { kind: 'hands', hands: handsDefault })} />
+                  Number of hands
+                </label>
+                <div className="row">
+                  {draft.end.kind === 'hands' && (
+                    <>
+                      <input className="input num" style={{ width: 110 }} type="number" min={1} max={MAX_HANDS_LIMIT} disabled={ro} value={draft.end.hands} onChange={(e) => set('end', { kind: 'hands', hands: Math.min(MAX_HANDS_LIMIT, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} aria-label="hands" />
+                      <span className="micro">hands, the last one played out</span>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
             <label className="check">
               <input type="radio" name="end" disabled={ro} checked={draft.end.kind === 'last-standing'} onChange={() => set('end', { kind: 'last-standing' })} />
               Last one standing

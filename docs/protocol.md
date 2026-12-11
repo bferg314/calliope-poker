@@ -43,7 +43,7 @@ Errors are `{ error: { code, message } }` with a 4xx/5xx status. `message` is sa
 
 ### Table templates
 
-A template (`packages/shared/src/templates.ts`) is a name and a set of room settings, never a table's name, password or bots. It is saved with `toTemplateSettings`, which turns a wall-clock end (`{ kind: 'at', at }`) into a time of day (`{ kind: 'clock', hour, minute }`) so the template still means "tonight" next week; the server refuses an `at` end. `GET` returns settings exactly as they were saved, which may predate settings added since: read them with `fromTemplateSettings(saved, variantIds, now)`, which fills anything missing or no longer valid from the defaults, drops games the server no longer has, and resolves a clock end to its next occurrence in the client's own time zone. The result is what goes in `POST /api/rooms` or a `set-settings` command.
+A template (`packages/shared/src/templates.ts`) is a name and a set of room settings, never a table's name, password or bots. A template's end may also be `{ kind: 'hands', hands }`, kept as it is. It is saved with `toTemplateSettings`, which turns a wall-clock end (`{ kind: 'at', at }`) into a time of day (`{ kind: 'clock', hour, minute }`) so the template still means "tonight" next week; the server refuses an `at` end. `GET` returns settings exactly as they were saved, which may predate settings added since: read them with `fromTemplateSettings(saved, variantIds, now)`, which fills anything missing or no longer valid from the defaults, drops games the server no longer has, and resolves a clock end to its next occurrence in the client's own time zone. The result is what goes in `POST /api/rooms` or a `set-settings` command.
 
 ## Who may open a table
 
@@ -150,7 +150,7 @@ Only members (who have called `join`) can connect. The server sends a full `snap
 { type: 'ping' }
 ```
 
-Host commands: `start`, `pause`, `deal`, `set-settings { settings }`, `add-bot { seat, personality?, bot? }`, `remove-player { playerId }`, `extend { minutes }`, `end-night`, `cancel-room`, `transfer-host { playerId }`, `rename-room { name }`. `deal` starts one hand when the room is not dealing automatically.
+Host commands: `start`, `pause`, `deal`, `set-settings { settings }`, `add-bot { seat, personality?, bot? }`, `remove-player { playerId }`, `extend { minutes } | { hands }`, `end-night`, `cancel-room`, `transfer-host { playerId }`, `rename-room { name }`. `deal` starts one hand when the room is not dealing automatically.
 
 `add-bot`'s `bot` is `classic` (the default, plays every game) or `sharp` (the stronger bot). Sharp is refused with `bot-unfit` unless `sharpFitsTable()` in `@calliope/shared` allows the table: hold'em locked, nothing wild, no-limit or fixed limit. When a settings change makes a table unfit, every sharp bot there becomes a classic bot of the same personality and the server sends each client a `notice` saying so. Members that are bots carry `bot` in `MemberView`.
 
@@ -168,6 +168,14 @@ Host commands: `start`, `pause`, `deal`, `set-settings { settings }`, `add-bot {
 ### The clock
 
 The night is measured in **playing time**, not wall time, so a pause does not burn it away. `clock.remainingMs` holds its value while the room is paused and `clock.running` says whether it is ticking; `clock.endsAt` is a wall-time deadline that is `null` while paused. Clients should count down from `endsAt` when running and show the frozen `remainingMs` when not.
+
+### A night of so many hands
+
+`settings.end` may be `{ kind: 'hands', hands }` (1 to 500): the night ends once that many hands have settled. The count is the settled hands (`handCount`), never the engine's hand number, which moves before a dealer's choice is made. The deal that will be the last is marked `final-hand`, and settling it ends the night. The server checks the persisted count after every settle and before every deal, so a restart cannot deal past the cap, and resuming a restored night marks its last hand again. Lowering the cap to the hands already settled ends the night after the hand in progress, or at once between hands. `RoomView.handsLimit` is the cap (`null` for any other end) and `handsPlayed` the number of the hand on the table: it moves up as a hand is dealt, not as one settles, so a settled hand on screen keeps its number.
+
+`extend` takes exactly one of `minutes` or `hands`, and it must match the night's end: `hands` only on a hand-capped night, where it raises `settings.end.hands` (to 500 at most, else `extend-too-long`), and `minutes` on any other (`extend-unit` otherwise; both or neither is `bad-extend`). An extension takes back a last hand that the clock or the cap called, never one the host asked for with `end-night` or the server's closing of the table.
+
+A Redis record written with a `hands` end does not parse under a build from before it. Roll back only with no hand-capped night live, or end those nights first.
 
 ### Levels
 
@@ -188,7 +196,7 @@ the column's default.
 
 ## Room phases
 
-`lobby → playing ⇄ paused → final-hand → ended`. `final-hand` is entered when the clock runs out or the host ends the night mid-hand; the hand in progress is the last one. `extend` moves it back to `playing`.
+`lobby → playing ⇄ paused → final-hand → ended`. `final-hand` is entered when the clock runs out, on the last hand a hand cap allows, or when the host ends the night mid-hand; the hand in progress is the last one. `extend` moves it back to `playing`, unless the host or the server asked for the end.
 
 There is one way out that is not `ended`: `cancel-room` throws the table away
 before any hand is dealt. It is refused in every other phase with

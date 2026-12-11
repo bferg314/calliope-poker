@@ -74,6 +74,12 @@ export interface RoomRecord {
    * reads as exempt.
    */
   quota?: RoomQuota | null;
+  /**
+   * The host or the server asked for the night to end after the hand in
+   * progress. An extension does not take that back, as it does a last hand
+   * that only the clock or the hand cap called. Absent on older records.
+   */
+  endRequested?: boolean;
 }
 
 /** Who a public table counts against. Stays put when the host role moves. */
@@ -274,6 +280,36 @@ export function remainingMs(r: RoomRecord, now: number): number | null {
 export function nightIsUp(r: RoomRecord, now: number): boolean {
   const left = remainingMs(r, now);
   return left !== null && left <= 0;
+}
+
+// ---------- a night of so many hands ----------
+
+/** The hand the night ends on, or null when it does not end on a count. */
+export function handsLimitOf(r: RoomRecord): number | null {
+  return r.settings.end.kind === 'hands' ? r.settings.end.hands : null;
+}
+
+/**
+ * Hands dealt so far, counting the one in progress. Read from the persisted
+ * settled count, never the engine's hand number, which moves before a
+ * dealer's choice is made. A settled hand on screen is in `hands` already.
+ */
+export function handsDealt(r: RoomRecord): number {
+  const h = r.table.hand;
+  return r.hands.length + (h && h.stage !== 'settled' ? 1 : 0);
+}
+
+/** The hand on the table, or the next one dealt, is the last the cap allows. */
+export function onLastHand(r: RoomRecord): boolean {
+  const cap = handsLimitOf(r);
+  if (cap === null) return false;
+  return r.table.hand ? handsDealt(r) >= cap : r.hands.length + 1 >= cap;
+}
+
+/** Every hand the cap allows has settled: the night is over once the table is clear. */
+export function handCapReached(r: RoomRecord): boolean {
+  const cap = handsLimitOf(r);
+  return cap !== null && r.hands.length >= cap;
 }
 
 /**

@@ -20,6 +20,14 @@ describe('saving a template', () => {
     expect(toTemplateSettings(settings)).toEqual(settings);
   });
 
+  it('keeps a hand cap as it is, and deals it back', () => {
+    const settings: RoomSettings = { ...DEFAULT_ROOM_SETTINGS, end: { kind: 'hands', hands: 25 } };
+    const saved = toTemplateSettings(settings);
+    expect(templateSettingsSchema.parse(saved).end).toEqual({ kind: 'hands', hands: 25 });
+    expect(fromTemplateSettings(saved, VARIANTS, NOW).end).toEqual({ kind: 'hands', hands: 25 });
+    expect(templateSettingsSchema.safeParse({ ...saved, end: { kind: 'hands', hands: 501 } }).success).toBe(false);
+  });
+
   it('needs a name, and something to change', () => {
     expect(saveTemplateSchema.safeParse({ name: '  ', settings: toTemplateSettings(DEFAULT_ROOM_SETTINGS) }).success).toBe(false);
     expect(updateTemplateSchema.safeParse({}).success).toBe(false);
