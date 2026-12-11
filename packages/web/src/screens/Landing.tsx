@@ -190,8 +190,8 @@ export function Landing(): JSX.Element {
   };
 
   const playAlone: { mode: PracticeMode; title: string; line: string; deal: () => void; more: string }[] = [
-    { mode: 'solo', title: 'Solo', line: soloLine(solo), deal: () => void practice('solo', solo, solo.name), more: 'Pick a game' },
-    { mode: 'trainer', title: 'Trainer', line: trainerLine(trainerLength), deal: () => void practice('trainer', { game: 'holdem', length: trainerLength }, "Hold'em"), more: 'Trainer length' },
+    { mode: 'solo', title: 'Solo', line: soloLine(solo), deal: () => void practice('solo', solo, solo.name), more: 'Custom Solo' },
+    { mode: 'trainer', title: 'Trainer', line: trainerLine(trainerLength), deal: () => void practice('trainer', { game: 'holdem', length: trainerLength }, "Hold'em"), more: 'Custom Trainer' },
   ];
 
   const lengthButtons = (selected: PracticeLength, onPick: (l: PracticeLength) => void, label: string): JSX.Element => (

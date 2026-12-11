@@ -12,7 +12,7 @@
 //      turn, folded away and back, and the review after a hand; set to advise
 //      after you act, it gives nothing away at your turn and shows sharp's
 //      answer beside yours once you have acted
-//   6. on a phone (360x640), "Pick a game" opens the picker in place, with no
+//   6. on a phone (360x640), "Custom Solo" opens the picker in place, with no
 //      sideways scroll; a game tile deals that game at the chosen length (the
 //      request carries one of the listed lengths), the top bar counts the
 //      hands, Solo deals the same next time, and with the cap lowered through
@@ -272,7 +272,7 @@ await endNight(page);
   const LENGTHS = ['open', 'm10', 'm20', 'h10', 'h25', 'h50'];
   const lengthKey = (l) => (l?.kind === 'minutes' ? `m${l.minutes}` : l?.kind === 'hands' ? `h${l.hands}` : l?.kind);
   const { context, page: phone } = await newPlayer({ width: 360, height: 640 });
-  await phone.getByRole('button', { name: 'Pick a game' }).click();
+  await phone.getByRole('button', { name: 'Custom Solo' }).click();
   await phone.locator('.game-tile[data-game="razz"]').waitFor({ timeout: 10_000 });
   check('the picker lists every game and dealer\'s choice', (await phone.locator('.game-tile').count()) === 15);
   const wide = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -280,7 +280,7 @@ await endNight(page);
   await phone.screenshot({ path: path.join(OUT, 'practice-picker-phone.png'), fullPage: true });
   await phone.keyboard.press('Escape');
   check('Escape folds it away', (await phone.locator('.practice-picker').count()) === 0);
-  await phone.getByRole('button', { name: 'Pick a game' }).click();
+  await phone.getByRole('button', { name: 'Custom Solo' }).click();
   await phone.getByRole('radio', { name: '10 hands' }).click();
   const asked = phone.waitForRequest((r) => r.url().endsWith('/api/rooms') && r.method() === 'POST');
   await phone.locator('.game-tile[data-game="razz"]').click();

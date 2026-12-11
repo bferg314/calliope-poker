@@ -833,9 +833,12 @@ html[data-input='pad'] [data-pad-editing]:focus {
   color: inherit;
 }
 
-/* "Pick a game" and "Trainer length", each under its own button. */
-.play-alone-more {
-  justify-self: start;
+/* "Custom Solo" and "Custom Trainer", each under its own button and as wide as
+   it, outlined in --ink (white on the dark themes) at the small button's height. */
+.play-alone-more,
+.play-alone-more:hover {
+  justify-self: stretch;
+  border-color: var(--ink);
 }
 
 /* The solo picker, opened in place under the practice buttons. */

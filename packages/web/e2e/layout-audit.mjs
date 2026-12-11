@@ -500,13 +500,13 @@ if (MAIN_SHARD) {
 }
 // The solo picker, opened in place on the landing page, at every viewport.
 if (MAIN_SHARD) {
-  await page.getByRole('button', { name: 'Pick a game' }).click();
+  await page.getByRole('button', { name: 'Custom Solo' }).click();
   await page.locator('.game-tile').first().waitFor({ timeout: 10_000 });
   for (const vp of VIEWPORTS) {
     await page.setViewportSize(vp);
     await check(`landing, solo picker open @${vp.tag}`, { shot: `landing-picker-${vp.tag}.png` });
   }
-  await page.getByRole('button', { name: 'Pick a game' }).click();
+  await page.getByRole('button', { name: 'Custom Solo' }).click();
 }
 
 // ---- Every game at every table size ----
