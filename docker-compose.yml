@@ -56,7 +56,6 @@ services:
       # than you do. Unset means join links are built from whatever address
       # each browser is already using, which is right on a home network.
       PUBLIC_URL: ${PUBLIC_URL:-}
-      SECRET: ${SECRET:-change-me-too}
       # Set this in .env so only you can open tables on this server.
       HOST_KEY: ${HOST_KEY:-}
       # Worker threads for the sharp bot's decisions. Unset: two on four cores
