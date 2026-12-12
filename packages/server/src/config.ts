@@ -12,7 +12,6 @@ export interface Config {
    * link to a host that is not theirs.
    */
   publicUrl: string;
-  secret: string;
   /**
    * When set, only people who have entered this key may open a table. Everyone
    * else can still join one by code or link. Unset means anybody who can reach
@@ -53,7 +52,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: env.DATABASE_URL ?? 'postgres://calliope:change-me@localhost:5432/calliope',
     redisUrl: env.REDIS_URL ?? 'redis://localhost:6379',
     publicUrl: (env.PUBLIC_URL ?? '').replace(/\/+$/, ''),
-    secret: env.SECRET ?? 'dev-secret',
     hostKey: env.HOST_KEY?.trim() ? env.HOST_KEY.trim() : null,
     production,
     webDist: env.WEB_DIST ?? (production ? new URL('../../web/dist', import.meta.url).pathname : null),
