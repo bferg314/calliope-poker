@@ -86,14 +86,16 @@ Windows; it falls in an excluded range.
 - **Browser checks** are plain Node scripts in `packages/web/e2e/`, run with
   `npm run e2e:<name> --workspace @calliope/web` (`dealers-choice`,
   `draw-games`, `draw-keys`, `lobby-and-sharing`, `turn-notification`, `night-report`,
-  `decks`, `controller`, `layout`, `templates`, `sharp-bots`, `practice`, `bet-slip`, `hi-lo`). They take `BASE` (server URL), `OUT`
+  `decks`, `controller`, `layout`, `templates`, `sharp-bots`, `practice`, `bet-slip`, `hi-lo`,
+  `rotation`). They take `BASE` (server URL), `OUT`
   (screenshot folder) and sometimes `SECONDS`.
 - **Layout audit** (`e2e/layout-audit.mjs`) checks every game x table size x
   8 viewports, about 25 minutes. While working, run only the views a change
   touches: `VARIANTS` (`holdem,stud7`), `COUNTS` (`6,8`) and `VIEWPORTS`, which
   takes sizes and the presets `phones`, `tablet`, `desktop` and `all`, mixed
   (`VIEWPORTS=phones,1280x800`). A change to the bet slip on a phone is
-  `VARIANTS=holdem,omaha COUNTS=6,8 VIEWPORTS=phones`, a few minutes. Run the
+  `VARIANTS=holdem,omaha COUNTS=6,8 VIEWPORTS=phones`, a few minutes. `ROTATION=1`
+  deals each game as part of a rotation, whose strip is a line taller on phones. Run the
   full matrix once, before a PR, in parallel parts with
   `npm run e2e:layout-shards --workspace @calliope/web` (`e2e/layout-shards.mjs`;
   `SHARDS`, default one fewer than the cores), which merges the parts' findings

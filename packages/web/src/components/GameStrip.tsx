@@ -1,5 +1,5 @@
-import { wildLabel } from '@calliope/engine';
-import type { RoomView } from '@calliope/shared';
+import { rotationStatus, wildLabel } from '@calliope/engine';
+import { presetOf, rotationGameName, rotationName, type RoomView } from '@calliope/shared';
 import { Icon } from './Icon.js';
 
 const BETTING: Record<string, string> = {
@@ -13,7 +13,9 @@ const BETTING: Record<string, string> = {
  * In dealer's choice this changes hand to hand, so it is never assumed.
  *
  * It also carries what the table is waiting on (the draw, shuffling, a pause,
- * the last hand), always on one line, so the table under it never moves.
+ * the last hand), always on one line, so the table under it never moves. On a
+ * rotation a second part says how many hands are left and what comes next; a
+ * phone gives it a line of its own, for as long as the table is on one.
  */
 export function GameStrip({ room, note, alert = false, onHelp }: {
   room: RoomView;
@@ -27,6 +29,9 @@ export function GameStrip({ room, note, alert = false, onHelp }: {
   const dealersChoice = mode.kind === 'dealers-choice';
   const nameOf = (id: string): string => room.variants.find((v) => v.id === id)?.name ?? id;
 
+  // In the lobby nothing is being played yet, so the rotation goes by its own name.
+  const rotation = room.phase === 'lobby' ? null : rotationStatus(room.table);
+
   let title: string;
   let sub: string | null;
 
@@ -36,7 +41,9 @@ export function GameStrip({ room, note, alert = false, onHelp }: {
 
   if (hand && hand.variantId) {
     title = nameOf(hand.variantId);
-    sub = BETTING[hand.betting] ?? hand.betting;
+    // The first hand after a game was passed over says which, for the whole hand.
+    const skipped = hand.rotation?.skipped ?? [];
+    sub = skipped.length > 0 ? `${skipped.map(nameOf).join(', ')} skipped` : BETTING[hand.betting] ?? hand.betting;
     wild = wildLabel(hand.wild);
   } else if (hand && hand.stage === 'choosing') {
     const chooser = hand.chooser !== null ? room.table.seats[hand.chooser]?.name : null;
@@ -49,14 +56,18 @@ export function GameStrip({ room, note, alert = false, onHelp }: {
     // table, so it counts them (the lobby lists them all).
     sub = mode.allowed.length <= 3 ? mode.allowed.map(nameOf).join(' · ') : `${mode.allowed.length} games`;
     wild = wildLabel(room.settings.wild);
+  } else if (mode.kind === 'rotation') {
+    title = rotation ? nameOf(rotation.game.variantId) : rotationName(mode);
+    sub = rotation ? BETTING[rotation.game.betting]! : `${mode.games.length} games in turn`;
+    wild = wildLabel(room.settings.wild);
   } else {
     title = nameOf(mode.variantId);
     sub = BETTING[room.settings.betting] ?? null;
     wild = wildLabel(room.settings.wild);
   }
 
-  return (
-    <div className="game-strip" aria-live="polite">
+  const line = (
+    <>
       <span className="game-name">{title}</span>
       {onHelp && (
         <button type="button" className="game-help hit" onClick={onHelp} aria-label={`How to play ${title}`} title="How to play">
@@ -70,6 +81,22 @@ export function GameStrip({ room, note, alert = false, onHelp }: {
         </span>
       )}
       {(note ?? sub) && <span className={`game-sub ${note && alert ? 'alert' : ''}`}>{note ?? sub}</span>}
+    </>
+  );
+
+  if (mode.kind !== 'rotation') return <div className="game-strip" aria-live="polite">{line}</div>;
+  return (
+    <div className="game-strip has-rotation" aria-live="polite">
+      <div className="strip-line">{line}</div>
+      {rotation && (
+        <span className="game-rotation">
+          {presetOf(mode.games) && <span className="rotation-name">{rotationName(mode)}</span>}
+          <span className="rotation-left">
+            {rotation.left === 1 ? 'last hand' : `${rotation.left} hands left`}
+            {rotation.next && `, then ${rotationGameName(rotation.next, mode.games)}`}
+          </span>
+        </span>
+      )}
     </div>
   );
 }

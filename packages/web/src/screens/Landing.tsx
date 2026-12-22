@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import {
-  DEALERS_CHOICE, fromTemplateSettings, PRACTICE_LENGTHS, practiceLengthLabel,
+  DEALERS_CHOICE, fromTemplateSettings, PRACTICE_LENGTHS, practiceLengthLabel, ROTATIONS,
   type PracticeChoice, type PracticeLength, type PracticeMode, type VariantInfo,
 } from '@calliope/shared';
 import { api, ApiError } from '../api.js';
@@ -219,6 +219,7 @@ export function Landing(): JSX.Element {
     ? [
       ...variants.map((v) => ({ id: v.id, name: soloGameName(v.id, variants), line: shortDescription(v.description) })),
       { id: DEALERS_CHOICE, name: "Dealer's choice", line: 'Every game, picked by whoever deals.' },
+      ...ROTATIONS.map((r) => ({ id: r.id, name: r.name, line: r.description })),
     ]
     : [];
 
@@ -444,7 +445,7 @@ export function Landing(): JSX.Element {
         </p>
       )}
       <p className="folio" style={{ textAlign: 'center' }}>
-        Sixteen games, from Hold'em to Badugi, or dealer's choice.
+        Sixteen games, from Hold'em to Badugi, dealer's choice, HORSE and 8-game.
       </p>
     </div>
   );

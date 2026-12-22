@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  baseStakesOf, BOT_PERSONALITIES, chipUnitOf, DEFAULT_GROWTH, DEFAULT_MAX_LEVEL, ladderOptsOf, levelLadder, MAX_HANDS_LIMIT, nextOccurrence,
+  baseStakesOf, BOT_PERSONALITIES, chipUnitOf, DEFAULT_GROWTH, DEFAULT_MAX_LEVEL, ladderOptsOf, levelLadder, MAX_HANDS_LIMIT, nextOccurrence, rotationMode, rotationName, ROTATIONS,
   type LevelSchedule, type RoomSettings, type VariantInfo,
 } from '@calliope/shared';
 import { Chip } from '../components/Chip.js';
+import { RotationEditor } from '../components/RotationEditor.js';
 import { WildSelect } from '../components/WildSelect.js';
 import { GameGuide } from '../components/GameGuide.js';
-import { wildLabel } from '@calliope/engine';
+import { variantIdsOf, wildLabel } from '@calliope/engine';
 import { fmt, fmtMoney } from '../format.js';
 import { Icon } from '../components/Icon.js';
 import { TemplateShelf } from '../components/TemplateShelf.js';
@@ -129,7 +130,8 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
 
   const vm = draft.variantMode;
   const dc = vm.kind === 'dealers-choice';
-  const allowed: string[] = vm.kind === 'dealers-choice' ? vm.allowed : [vm.variantId];
+  const rotates = vm.kind === 'rotation';
+  const allowed: string[] = variantIdsOf(vm);
   const usesBlinds = variants.filter((v) => allowed.includes(v.id)).some((v) => v.forcedBets === 'blinds');
   const usesAntes = variants.filter((v) => allowed.includes(v.id)).some((v) => v.forcedBets === 'antes-bringin');
   const ro = !editable;
@@ -143,12 +145,12 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
     setDraft(settings);
     setDirty(false);
   };
-  const gameName = dc ? "Dealer's choice" : variants.find((v) => v.id === allowed[0])?.name ?? allowed[0];
-  const lockedVariant = dc ? null : variants.find((v) => v.id === allowed[0]);
+  const gameName = dc ? "Dealer's choice" : rotates ? rotationName(vm) : variants.find((v) => v.id === allowed[0])?.name ?? allowed[0];
+  const lockedVariant = dc || rotates ? null : variants.find((v) => v.id === allowed[0]);
   const guideGames = variants.filter((v) => allowed.includes(v.id));
   const wild = draft.wild ?? { kind: 'none' as const };
   const wildLine = wildLabel(wild);
-  const bettingLabel = draft.betting === 'variant-default' ? 'usual betting' : BETTING_LABEL[draft.betting]!.toLowerCase();
+  const bettingLabel = rotates ? (vm.every === 'orbit' ? 'a hand per player each' : `${vm.every} hands each`) : draft.betting === 'variant-default' ? 'usual betting' : BETTING_LABEL[draft.betting]!.toLowerCase();
   const rebuysLine = !draft.rebuys.allowed
     ? 'no re-buys'
     : `${draft.rebuys.maxCount === null ? 'any number' : `up to ${draft.rebuys.maxCount}`}${draft.rebuys.untilMinutes === null ? '' : ` in the first ${draft.rebuys.untilMinutes} min`}`;
@@ -177,16 +179,22 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
         <Section title="Game" summary={`${gameName}${wildLine ? ` · ${wildLine}` : ''}${draft.shuffleSeats ? ' · seats drawn' : ''} · ${bettingLabel}${usesBlinds ? ` · blinds ${fmt(draft.blinds.small)}/${fmt(draft.blinds.big)}` : ''}${usesAntes ? ` · ante ${fmt(draft.ante)}` : ''}`} open={editable}>
           <div className="row">
             <label className="check">
-              <input type="radio" name="mode" disabled={ro} checked={!dc} onChange={() => set('variantMode', { kind: 'locked', variantId: allowed[0] ?? 'holdem' })} />
+              <input type="radio" name="mode" disabled={ro} checked={!dc && !rotates} onChange={() => set('variantMode', { kind: 'locked', variantId: allowed[0] ?? 'holdem' })} />
               Same game every hand
             </label>
             <label className="check">
               <input type="radio" name="mode" disabled={ro} checked={dc} onChange={() => set('variantMode', { kind: 'dealers-choice', allowed: allowed.length ? allowed : ['holdem'] })} />
               Dealer's choice
             </label>
+            <label className="check">
+              <input type="radio" name="mode" disabled={ro} checked={rotates} onChange={() => set('variantMode', rotationMode(ROTATIONS[0]!))} />
+              Games in turn
+            </label>
           </div>
           {dc ? (
             <GamePicker variants={variants} allowed={allowed} disabled={ro} onChange={(next) => set('variantMode', { kind: 'dealers-choice', allowed: next })} />
+          ) : rotates ? (
+            <RotationEditor mode={vm} variants={variants} disabled={ro} onChange={(next) => set('variantMode', next)} />
           ) : (
             <select className="select" disabled={ro} value={allowed[0]} onChange={(e) => set('variantMode', { kind: 'locked', variantId: e.target.value })}>
               {variants.map((v) => (
@@ -205,7 +213,7 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
               <input type="checkbox" disabled={ro} checked={draft.shuffleSeats ?? false} onChange={(e) => set('shuffleSeats', e.target.checked)} />
               Shuffle the seats when the first hand is dealt
             </label>
-            <label className="field span-2">
+            {!rotates && <label className="field span-2">
               <span className="label">betting</span>
               <select className="select" disabled={ro} value={draft.betting} onChange={(e) => set('betting', e.target.value as RoomSettings['betting'])}>
                 <option value="variant-default">Usual for each game</option>
@@ -213,10 +221,10 @@ export function Settings({ settings, variants, editable, onSave, onDirtyChange }
                 <option value="pot-limit">Pot limit</option>
                 <option value="fixed-limit">Fixed limit</option>
               </select>
-            </label>
+            </label>}
             {usesBlinds && <Num label="small blind" value={draft.blinds.small} disabled={ro} onChange={(n) => set('blinds', { ...draft.blinds, small: n })} />}
             {usesBlinds && <Num label="big blind" value={draft.blinds.big} min={1} disabled={ro} onChange={(n) => set('blinds', { ...draft.blinds, big: n })} />}
-            <Num label={usesAntes ? 'ante' : 'ante (optional)'} value={draft.ante} disabled={ro} onChange={(n) => set('ante', n)} />
+            {(!rotates || usesAntes) && <Num label={rotates ? 'ante (stud only)' : usesAntes ? 'ante' : 'ante (optional)'} value={draft.ante} disabled={ro} onChange={(n) => set('ante', n)} />}
             {usesAntes && <Num label="bring-in" value={draft.bringIn} disabled={ro} onChange={(n) => set('bringIn', n)} />}
             <Num label="small bet (fixed limit)" value={draft.fixedLimit.small} min={1} disabled={ro} onChange={(n) => set('fixedLimit', { ...draft.fixedLimit, small: n })} />
             <Num label="big bet (fixed limit)" value={draft.fixedLimit.big} min={1} disabled={ro} onChange={(n) => set('fixedLimit', { ...draft.fixedLimit, big: n })} />

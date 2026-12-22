@@ -1,5 +1,5 @@
 import {
-  DEALERS_CHOICE, DEFAULT_PRACTICE_CHOICE, practiceChoiceSchema, practiceLengthSchema,
+  DEALERS_CHOICE, DEFAULT_PRACTICE_CHOICE, practiceChoiceSchema, practiceLengthSchema, rotationPreset,
   type PracticeChoice, type PracticeLength, type VariantInfo,
 } from '@calliope/shared';
 
@@ -72,6 +72,8 @@ export function practiceLengthWords(length: PracticeLength): string | null {
 export function soloGameName(game: string, variants: VariantInfo[] | null): string {
   if (game === DEALERS_CHOICE) return "Dealer's choice";
   if (game === 'holdem') return "Hold'em";
+  const rotation = rotationPreset(game);
+  if (rotation) return rotation.name;
   return variants?.find((v) => v.id === game)?.name ?? game;
 }
 

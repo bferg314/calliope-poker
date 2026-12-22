@@ -58,9 +58,9 @@ export function rotationName(mode: Extract<VariantMode, { kind: 'rotation' }>): 
 
 const BETTING_PREFIX: Record<BettingStructure, string> = { 'no-limit': 'No-limit', 'pot-limit': 'Pot-limit', 'fixed-limit': 'Limit' };
 
-/** A game's name, with its betting in front only when the rotation deals it at more than one. */
+/** A game's name as players say it, with its betting in front only when the rotation deals it at more than one. */
 export function rotationGameName(game: RotationGame, games: readonly RotationGame[]): string {
-  const name = hasVariant(game.variantId) ? getVariant(game.variantId).name : game.variantId;
+  const name = game.variantId === 'holdem' ? "Hold'em" : hasVariant(game.variantId) ? getVariant(game.variantId).name : game.variantId;
   const twice = games.some((g) => g.variantId === game.variantId && g.betting !== game.betting);
   return twice ? `${BETTING_PREFIX[game.betting]} ${name}` : name;
 }

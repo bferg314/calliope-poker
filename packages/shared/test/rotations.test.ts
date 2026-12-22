@@ -27,9 +27,9 @@ describe('named rotations', () => {
 
   it('say the betting only where a game is dealt at two', () => {
     expect(eight.games.map((g) => rotationGameName(g, eight.games))).toEqual([
-      '2-7 Triple Draw', "Limit Texas Hold'em", 'Omaha Hi-Lo', 'Razz', 'Seven-card Stud', 'Stud Hi-Lo', "No-limit Texas Hold'em", 'Omaha',
+      '2-7 Triple Draw', "Limit Hold'em", 'Omaha Hi-Lo', 'Razz', 'Seven-card Stud', 'Stud Hi-Lo', "No-limit Hold'em", 'Omaha',
     ]);
-    expect(rotationGameName(horse.games[0]!, horse.games)).toBe("Texas Hold'em");
+    expect(rotationGameName(horse.games[0]!, horse.games)).toBe("Hold'em");
   });
 });
 

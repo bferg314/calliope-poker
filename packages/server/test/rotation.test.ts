@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { rotationStatus } from '@calliope/engine';
-import { rotationMode, rotationPreset, type ClientMessage, type HostCommand, type RoomSettings, type ServerMessage } from '@calliope/shared';
+import { rotationMode, rotationPreset, type ClientMessage, type HostCommand, type RoomSettings } from '@calliope/shared';
 import { RoomManager, type Client, type RoomRuntime } from '../src/manager.js';
 import { buildReport, type RoomRecord } from '../src/room.js';
 
@@ -12,12 +12,10 @@ afterEach(() => { vi.useRealTimers(); });
 const HORSE = rotationMode(rotationPreset('horse')!);
 const EIGHT = rotationMode(rotationPreset('eight-game')!);
 const logs: string[] = [];
-const sent: ServerMessage[] = [];
-const client: Client = { userId: 'h', send: (msg) => { sent.push(msg); } };
+const client: Client = { userId: 'h', send: () => undefined };
 
 function manager(): RoomManager {
   logs.length = 0;
-  sent.length = 0;
   const none = async (): Promise<void> => undefined;
   return new RoomManager({
     persist: none, forget: none, onRoomCancelled: none, onRoomCreated: none, onRoomStarted: none, onHandSettled: none, onNightEnded: none,
@@ -89,13 +87,12 @@ describe('a table on HORSE', () => {
 });
 
 describe('a rotation with a game that does not fit', () => {
-  it('skips it, and tells the table once', async () => {
+  it('skips it, and says so on the first hand after', async () => {
     const rt = await table(manager(), 8, { variantMode: EIGHT });
     playUntil(rt, (r) => r.hands.length === 3);
     expect(new Set(played(rt))).toEqual(new Set(['holdem']));
-    expect(sent.filter((x) => x.type === 'notice')).toEqual([
-      { type: 'notice', code: 'game-skipped', message: '2-7 Triple Draw is skipped: it seats six at most.' },
-    ]);
+    const said = rt.record.hands.map((h) => h.log.filter((l) => l.text === '2-7 Triple Draw is skipped: it seats six at most').length);
+    expect(said).toEqual([1, 0, 0]);
   });
 
   it('waits when none fit, and deals once enough have left', async () => {

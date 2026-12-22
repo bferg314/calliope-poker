@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { toTemplateSettings, type RoomSettings, type TableTemplate, type VariantInfo } from '@calliope/shared';
-import { wildLabel } from '@calliope/engine';
+import { rotationName, toTemplateSettings, type RoomSettings, type TableTemplate, type VariantInfo } from '@calliope/shared';
+import { variantIdsOf, wildLabel } from '@calliope/engine';
 import { api, ApiError } from './api.js';
 import { fmt, fmtTime } from './format.js';
 
@@ -66,9 +66,10 @@ export function useTemplates(enabled = true): Templates {
 /** One line saying what a template deals: "Omaha · blinds 25/50 · 1,000 chips · ends 11:30 PM". */
 export function templateSummary(s: RoomSettings, variants: VariantInfo[]): string {
   const vm = s.variantMode;
-  const games = vm.kind === 'dealers-choice' ? vm.allowed : [vm.variantId];
+  const games = variantIdsOf(vm);
   const game = vm.kind === 'dealers-choice'
     ? `Dealer's choice of ${games.length}`
+    : vm.kind === 'rotation' ? rotationName(vm)
     : variants.find((v) => v.id === vm.variantId)?.name ?? vm.variantId;
   const inPlay = variants.filter((v) => games.includes(v.id));
   const stakes = inPlay.some((v) => v.forcedBets === 'blinds') || inPlay.length === 0
