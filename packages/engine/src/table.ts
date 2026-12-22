@@ -367,8 +367,14 @@ function deal(s: TableState, variantId: string, wild: Wild | undefined, effects:
     const bi = bringInSeat(s, h);
     const posted = postStreetBet(s, h, bi, cfg.bringIn);
     h.players[bi]!.acted = true;
-    h.round.currentBet = posted;
-    log(h, 'pot', bi, `${nameOf(s, h, bi)} brings it in for ${posted}`);
+    // Short of chips for it, they post what they have, and everyone else still
+    // owes the whole bring-in. One player left to act has nobody to bet
+    // against, so they owe only what was posted.
+    const owed = playersWhoCanAct(h).filter((p) => p.seat !== bi).length > 1 ? Math.max(posted, cfg.bringIn) : posted;
+    h.round.currentBet = owed;
+    log(h, 'pot', bi, owed > posted
+      ? `${nameOf(s, h, bi)} has the bring-in and is all in${posted > 0 ? ` for ${posted}` : ''}; it is ${owed} to call`
+      : `${nameOf(s, h, bi)} brings it in for ${posted}`);
     h.round.actor = nextActor(s, h, bi);
   }
   proceed(s, effects);
@@ -591,7 +597,8 @@ function startRound(s: TableState, h: HandState, v: VariantDefinition): void {
     for (let k = 1; k <= s.config.maxSeats; k++) {
       const i = (h.button + k) % s.config.maxSeats;
       if (!inHand(h, i)) continue;
-      const up = h.players[i]!.holeUp.slice(-5);
+      // A shared card, dealt when stud runs short, is part of everyone's showing hand.
+      const up = [...h.players[i]!.holeUp, ...h.board].slice(-5);
       const val = up.length ? (v.lowball ? bestLow : evaluateCards)(up, wildTest(h.wild)).value : 0;
       if (val > bestVal) { bestVal = val; first = i; }
     }

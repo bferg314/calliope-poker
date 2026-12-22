@@ -10,6 +10,11 @@
  *
  * Generated once, from the bot code as it was before the decision contract,
  * by `scripts/capture-classic.ts`. Never regenerate it to make a test pass.
+ *
+ * One game was retired, on the maintainer's decision of 2026-12-22:
+ * `stud5/pot-limit/none/4` recorded a table where the low card was all in for
+ * its ante and the next player could check. They now owe the full bring-in, so
+ * the engine no longer deals that hand the way it was recorded.
  */
 import { mulberry32, type Action, type Card, type TableConfig, type TableEvent, type TableState } from '@calliope/engine';
 import type { BotPersonality } from '@calliope/shared';
