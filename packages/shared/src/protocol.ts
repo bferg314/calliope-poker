@@ -11,6 +11,8 @@ export interface HandListItem {
   /** "deuces wild", when anything was. */
   wild: string | null;
   winners: { name: string; amount: number; handLabel: string | null }[];
+  /** A hand whose pots were split between a high and a low, in words: "Ann won the high, Bob the low". */
+  split?: string;
 }
 
 /** One hand of the history, as the asker may see it. */
@@ -161,7 +163,7 @@ export interface NightReport {
   handsPlayed: number;
   variantsPlayed: Record<string, number>;
   players: ReportPlayer[];
-  biggestPot: { amount: number; handNumber: number; winners: string[]; handLabel: string | null } | null;
+  biggestPot: { amount: number; handNumber: number; winners: string[]; handLabel: string | null; /** As `HandListItem.split`. */ split?: string } | null;
   mostHandsWon: { name: string; count: number } | null;
   /** Stakes the last hand was played at, and how many levels the night climbed. */
   finalStakes: LevelStakes | null;

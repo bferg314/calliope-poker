@@ -3,6 +3,8 @@ import {
   type Card, type HandRank, type TableView, type WildTest,
 } from '@calliope/engine';
 
+import { HI_LO, readHiLo, type SplitRead } from './hilo.js';
+
 const clamp = (x: number): number => Math.max(0, Math.min(1, x));
 
 /**
@@ -40,7 +42,7 @@ export function chenStrength(a: Card, b: Card): number {
   return clamp((pts + 1) / 21);
 }
 
-function preflopStrength(hole: readonly Card[], variantId: string): number {
+function preflopStrength(hole: readonly Card[], twoPlay: boolean): number {
   if (hole.length === 2) return chenStrength(hole[0]!, hole[1]!);
   // Omaha and friends: average of the best three two-card combinations, with a small
   // bonus for being double suited.
@@ -53,7 +55,7 @@ function preflopStrength(hole: readonly Card[], variantId: string): number {
   for (const c of hole) suits.set(suitOf(c), (suits.get(suitOf(c)) ?? 0) + 1);
   const suitedPairs = [...suits.values()].filter((n) => n >= 2).length;
   if (suitedPairs >= 2) s += 0.06;
-  if (variantId === 'omaha') s *= 0.9; // four cards make everyone look good preflop
+  if (twoPlay) s *= 0.9; // four cards make everyone look good preflop
   return clamp(s);
 }
 
@@ -289,8 +291,35 @@ export function badugiStrength(hole: readonly Card[], isWild: WildTest | undefin
   return drawsLeft > 0 ? 0.12 : 0.03;
 }
 
+/**
+ * Games whose pots are split, each with the estimate it is played by. Named
+ * here, game by game: a new split game says how its bots should think, and is
+ * never guessed at from its shape.
+ */
+const SPLIT_READS: Record<string, (table: TableView, seat: number, high: number) => SplitRead> = {
+  omaha8: (table, seat, high) => readHiLo(table, seat, high, HI_LO.omaha8),
+  stud8: (table, seat, high) => readHiLo(table, seat, high, HI_LO.stud8),
+};
+
+/** A hand as a bot reads it: how strong, and in a split-pot game the share of the pot it can expect. */
+export interface HandRead {
+  strength: number;
+  share?: number;
+}
+
+export function readHand(table: TableView, seat: number): HandRead {
+  const strength = oneWinnerStrength(table, seat);
+  const split = table.hand && SPLIT_READS[table.hand.variantId];
+  return split ? split(table, seat, strength) : { strength };
+}
+
 /** 0..1 estimate of how strong the seat's hand is right now, from what the bot can see. */
 export function estimateStrength(table: TableView, seat: number): number {
+  return readHand(table, seat).strength;
+}
+
+/** The estimate as if one hand won the pot: in a hi-lo game, how good the high is. */
+export function oneWinnerStrength(table: TableView, seat: number): number {
   const h = table.hand;
   if (!h) return 0;
   const p = h.players[seat];
@@ -305,7 +334,7 @@ export function estimateStrength(table: TableView, seat: number): number {
   const community = v.streets.some((s) => (s.deal.community ?? 0) > 0);
   const rich = cardsToChooseFrom(v.streets) >= 9;
   // Five cards of your own flatter a starting hand the way Omaha's four do, only more.
-  if (community && board.length === 0) return clamp(preflopStrength(hole, v.id) * (rich ? 0.8 : 1));
+  if (community && board.length === 0) return clamp(preflopStrength(hole, v.holeCardsUsed === 2) * (rich ? 0.8 : 1));
   // Three-card games: no board, no up cards, three in the hand.
   if (!community && hole.length === 3 && p.holeUp.length === 0 && v.streets.every((s) => (s.deal.holeUp ?? 0) === 0)) {
     return threeStrength(realHole, isWild);
@@ -313,7 +342,7 @@ export function estimateStrength(table: TableView, seat: number): number {
 
   const all = [...realHole, ...h.board];
   let made: HandRank;
-  if (v.id === 'omaha' && board.length >= 3) made = bestHandOmaha(realHole, h.board, isWild);
+  if (v.holeCardsUsed === 2 && board.length >= 3) made = bestHandOmaha(realHole, h.board, isWild);
   else if (all.length <= 5) made = evaluateCards(all, isWild);
   else made = bestHand(all, isWild);
   made = { ...made, cards: natural(made.cards, isWild) };
@@ -322,7 +351,7 @@ export function estimateStrength(table: TableView, seat: number): number {
   const streetsLeft = v.streets.length - 1 - h.streetIndex;
   if (streetsLeft > 0) {
     // A flush draw is worth less when a made flush is only middling.
-    if (community) s = Math.max(s, drawStrength(hole, board, v.id === 'omaha') * (rich ? 0.6 : 1));
+    if (community) s = Math.max(s, drawStrength(hole, board, v.holeCardsUsed === 2) * (rich ? 0.6 : 1));
     else if (all.length < 5) s = Math.max(s, studEarlyBonus(hole));
   }
   return clamp(s);

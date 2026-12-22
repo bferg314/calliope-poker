@@ -274,7 +274,7 @@ await endNight(page);
   const { context, page: phone } = await newPlayer({ width: 360, height: 640 });
   await phone.getByRole('button', { name: 'Custom Solo' }).click();
   await phone.locator('.game-tile[data-game="razz"]').waitFor({ timeout: 10_000 });
-  check('the picker lists every game and dealer\'s choice', (await phone.locator('.game-tile').count()) === 15);
+  check('the picker lists every game and dealer\'s choice', (await phone.locator('.game-tile').count()) === 17);
   const wide = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check('and fits a phone with no sideways scroll', wide <= 0, `${wide}px over`);
   await phone.screenshot({ path: path.join(OUT, 'practice-picker-phone.png'), fullPage: true });

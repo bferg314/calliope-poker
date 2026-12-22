@@ -1,6 +1,7 @@
 import type { HandPlayerView, Seat as SeatState, WildTest } from '@calliope/engine';
 import type { ChipDenomination } from '@calliope/shared';
 import { fmt } from '../format.js';
+import type { WinWord } from '../splitPot.js';
 import { Card } from './Card.js';
 import { ChipStack } from './Chip.js';
 
@@ -13,6 +14,8 @@ interface SeatCardProps {
   connected: boolean;
   isWinner: boolean;
   winAmount: number;
+  /** In a split pot, what it was won with. */
+  winWord?: WinWord;
   handLabel: string | null;
   denoms: ChipDenomination[];
   /** Width of a face-up card's tile. Face-down backs are drawn a little narrower. */
@@ -58,7 +61,7 @@ export function SeatCard(p: SeatCardProps): JSX.Element {
         {hp?.allIn && <span className="allin">all in</span>}
         <span className="grow" />
         {p.isWinner && p.winAmount > 0 ? (
-          <span className="win-delta">+{fmt(p.winAmount)}</span>
+          <span className="win-delta"><span>+{fmt(p.winAmount)}</span>{p.winWord && <span>{p.winWord}</span>}</span>
         ) : p.handLabel ? (
           <span className="micro italic hand">{p.handLabel}</span>
         ) : hp && hp.streetBet > 0 ? (

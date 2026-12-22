@@ -1419,6 +1419,10 @@ html[data-input='pad'] [data-pad-editing]:focus {
   line-height: 1.2;
 }
 
+.hand-review-players .what .second {
+  display: block;
+}
+
 .hand-review-players .net {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -1435,6 +1439,12 @@ html[data-input='pad'] [data-pad-editing]:focus {
 
 .hand-review-pots p {
   margin: 0 0 var(--s-1);
+}
+
+.hand-review-pots ul {
+  list-style: none;
+  margin: 0 0 var(--s-2);
+  padding-left: var(--s-3);
 }
 
 .hand-review-log summary {
@@ -1465,6 +1475,12 @@ html[data-input='pad'] [data-pad-editing]:focus {
   .hand-review-players .what {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+  .hand-review-players .what .second {
+    display: inline;
+  }
+  .hand-review-players .what .second::before {
+    content: ' · ';
   }
 }
 

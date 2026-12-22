@@ -55,7 +55,7 @@ for (const { k, code, dir } of done) {
   }
   failures.push(...JSON.parse(fs.readFileSync(file, 'utf8')));
 }
-const VARIANTS = (process.env.VARIANTS ?? 'holdem,omaha,pineapple,atomic,cincinnati,stud5,stud7,razz,draw5,draw27,badugi,three,draw3,bluff').split(',');
+const VARIANTS = (process.env.VARIANTS ?? 'holdem,omaha,omaha8,pineapple,atomic,cincinnati,stud5,stud7,stud8,razz,draw5,draw27,badugi,three,draw3,bluff').split(',');
 const COUNTS = (process.env.COUNTS ?? '3,6,8').split(',').map(Number);
 const order = (f) => {
   const m = /^(\w+) ×(\d+)/.exec(f);

@@ -86,7 +86,7 @@ Windows; it falls in an excluded range.
 - **Browser checks** are plain Node scripts in `packages/web/e2e/`, run with
   `npm run e2e:<name> --workspace @calliope/web` (`dealers-choice`,
   `draw-games`, `draw-keys`, `lobby-and-sharing`, `turn-notification`, `night-report`,
-  `decks`, `controller`, `layout`, `templates`, `sharp-bots`, `practice`, `bet-slip`). They take `BASE` (server URL), `OUT`
+  `decks`, `controller`, `layout`, `templates`, `sharp-bots`, `practice`, `bet-slip`, `hi-lo`). They take `BASE` (server URL), `OUT`
   (screenshot folder) and sometimes `SECONDS`.
 - **Layout audit** (`e2e/layout-audit.mjs`) checks every game x table size x
   8 viewports, about 25 minutes. While working, run only the views a change
@@ -145,8 +145,8 @@ other scripts, copy to a `*.tmp.mjs`, swap `channel:` for
   `src/variants/index.ts` (that order is the lobby's order), and add a guide
   for it in `packages/web/src/guides.ts`.
 - Every game type must keep working whenever the table or engine changes:
-  hold'em, Omaha, Pineapple, Atomic Pineapple, Cincinnati, seven- and
-  five-card stud, Razz, five-card draw, 2-7 Triple Draw, Badugi, three-card
+  hold'em, Omaha, Omaha Hi-Lo, Pineapple, Atomic Pineapple, Cincinnati, seven- and
+  five-card stud, Stud Hi-Lo, Razz, five-card draw, 2-7 Triple Draw, Badugi, three-card
   poker, three-card draw, blind man's bluff.
 - Never send a player cards they should not see (folded hands, other players'
   hole cards). Views are built per seat in `packages/engine/src/view.ts`.

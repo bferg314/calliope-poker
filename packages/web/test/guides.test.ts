@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { bestBadugi, bestDeuceSeven, bestLow, evaluateCards, evaluateThree, listVariants, type HandRank } from '@calliope/engine';
-import { BADUGI_RANKS, DEUCE_SEVEN_RANKS, FIVE_CARD_RANKS, GUIDES, LOW_RANKS, THREE_CARD_RANKS } from '../src/guides.js';
+import { bestBadugi, bestDeuceSeven, bestLow, bestLowEight, evaluateCards, evaluateThree, listVariants, type HandRank } from '@calliope/engine';
+import { BADUGI_RANKS, DEUCE_SEVEN_RANKS, FIVE_CARD_RANKS, GUIDES, LOW_EIGHT_RANKS, LOW_RANKS, THREE_CARD_RANKS } from '../src/guides.js';
 
 describe('how to play', () => {
   it('has a guide for every game the server can deal', () => {
     for (const v of listVariants()) expect(GUIDES[v.id], v.id).toBeDefined();
+  });
+
+  it('shows a second chart exactly where the pot splits', () => {
+    for (const v of listVariants()) expect(!!GUIDES[v.id]!.second, v.id).toBe(!!v.split);
   });
 
   it('shows each hand with cards that really make it, best first', () => {
@@ -23,7 +27,7 @@ describe('how to play', () => {
       last = h.value;
     }
     const lowCharts: [typeof LOW_RANKS, (cards: string[]) => HandRank][] = [
-      [LOW_RANKS, bestLow], [DEUCE_SEVEN_RANKS, bestDeuceSeven], [BADUGI_RANKS, bestBadugi],
+      [LOW_RANKS, bestLow], [LOW_EIGHT_RANKS, (cards) => bestLowEight(cards)!], [DEUCE_SEVEN_RANKS, bestDeuceSeven], [BADUGI_RANKS, bestBadugi],
     ];
     for (const [chart, rank] of lowCharts) {
       last = Infinity;

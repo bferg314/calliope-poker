@@ -11,7 +11,7 @@ import type { VariantDefinition } from './types.js';
 export const chicago: VariantDefinition = {
   id: 'chicago',                   // lowercase, digits and dashes; used in room settings and stats
   name: 'Chicago',
-  description: 'Seven-card stud, where the high spade in the hole takes half.',
+  description: 'An example: two down, five shared.',
   players: { min: 2, max: 8 },
   forcedBets: 'blinds',            // or 'antes-bringin' for stud-style games
   defaultBetting: 'no-limit',      // 'no-limit' | 'pot-limit' | 'fixed-limit'
@@ -95,19 +95,54 @@ low, the higher suit on a tie), and the lowest hand showing acts first on
 later streets. The bots read it too and switch to `lowStrength`, and in draw
 games to the 2-7 and Badugi keep rules in `packages/bots/src/discard.ts`.
 
-Hi/lo split pots are still a gap: they need a second evaluate function and a
-pot-splitting step in `settle`.
+### Splitting the pot
 
+A game that shares each pot between two hands adds a `split` (Omaha Hi-Lo and
+Stud Hi-Lo do):
+
+```ts
+split: {
+  sides: ['high', 'low'],
+  oddChip: 'first-side',           // or 'position': whichever side's winner sits nearest the button's left
+  evaluateSecond: (hole, board, isWild) => bestLowEightOmaha(hole, board, isWild),
+}
+```
+
+`evaluate` ranks the first side as always. `evaluateSecond` ranks the other,
+higher `value` winning, and returns `null` for a hand that does not qualify.
+`bestLowEight` (any five) and `bestLowEightOmaha` (two from the hand, three
+from the board) give an eight-or-better low.
+
+The engine judges each pot on its own, side pots included:
+
+- The cards speak, and the two sides may use different cards.
+- If nobody in a pot qualifies for the second side, the first takes all of it.
+- An odd chip from halving goes by `oddChip`; here, to the high. **Within a
+  half, odd chips go one each clockwise from the button.** That is the rule in
+  every game Calliope deals.
+- The same players winning both sides are paid once, so a tie both ways loses
+  nothing to rounding. Winning means being paid: a side too small to go round
+  does not count as a win for whoever it missed.
+- When everyone else folds, the last player takes the pot and no low is looked for.
+
+Each pot keeps how it was divided in `sides`, and a saved hand keeps it too.
+Read results through `packages/engine/src/outcome.ts` (`potResults`,
+`splitSummary`), as the log, table, review, hand list and report all do, so
+they cannot disagree. Set `holeCardsUsed: 2` on an Omaha-style game, so the
+bots hold their estimates to it. A new split game also needs an entry in
+`SPLIT_READS` (`packages/bots/src/strength.ts`) and a second chart in its guide.
 ## What ships
 
 | id | game | notes |
 |---|---|---|
 | `holdem` | Texas Hold'em | 2 down, 5 shared |
 | `omaha` | Omaha | 4 down, exactly two of them play |
+| `omaha8` | Omaha Hi-Lo | Omaha, each pot split with the best low of eight or under; fixed limit |
 | `pineapple` | Pineapple | 3 down, throw one away after the flop |
 | `atomic` | Atomic Pineapple | 5 down, throw one away before the flop, the turn and the river; at most nine players |
 | `cincinnati` | Cincinnati | 5 down, 5 shared turned one at a time with a bet after each; best five of ten; at most nine players |
 | `stud7` | Seven-card Stud | antes and a bring-in, no board |
+| `stud8` | Stud Hi-Lo | seven-card stud, each pot split with the best low of eight or under; fixed limit |
 | `razz` | Razz | seven-card stud for the lowest hand; ace-to-five low |
 | `stud5` | Five-card Stud | 1 down, 4 up |
 | `draw5` | Five-card Draw | 5 down, one draw, at most six players |

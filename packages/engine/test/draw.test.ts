@@ -193,7 +193,7 @@ describe('five-card draw', () => {
 
   it('refuses to seat more players than the game allows', () => {
     const t = tableWith(['A', 'B', 'C', 'D', 'E', 'F', 'G'], 1000, drawTable);
-    expect(() => t.apply({ type: 'start-hand', deck: seededDeck(22) })).toThrow(/at most 6/);
+    expect(() => t.apply({ type: 'start-hand', deck: seededDeck(22) })).toThrow(/seats six/);
   });
 
   it('hides a drawing opponent\'s cards but shows how many they took', () => {
@@ -297,6 +297,6 @@ describe('atomic pineapple', () => {
 
   it('seats at most nine, so the deck lasts', () => {
     const t = tableWith(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'], 1000, { ...atomicTable, maxSeats: 10 });
-    expect(() => t.apply({ type: 'start-hand', deck: seededDeck(33) })).toThrow(/at most 9/);
+    expect(() => t.apply({ type: 'start-hand', deck: seededDeck(33) })).toThrow(/seats nine/);
   });
 });

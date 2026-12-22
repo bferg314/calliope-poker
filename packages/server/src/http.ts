@@ -10,7 +10,7 @@ import { hashSecret, verifySecret, Limiter, type Auth, type PublicUser } from '.
 import type { Db } from './db.js';
 import { RoomError, type RoomManager } from './manager.js';
 import { REFUSAL_STATUS, type Refusal, type TablePolicy } from './policy.js';
-import { randomRoomCode } from './room.js';
+import { randomRoomCode, splitWords } from './room.js';
 
 export interface Services {
   auth: Auth;
@@ -448,6 +448,7 @@ export function registerHttp(app: FastifyInstance, s: Services): void {
       showdown: h.showdown,
       wild: wildLabel(h.wild),
       winners: h.winners.map((w) => ({ name: h.players.find((p) => p.seat === w.seat)?.name ?? '?', amount: w.amount, handLabel: w.handLabel })),
+      ...splitWords(h),
     }));
   });
 

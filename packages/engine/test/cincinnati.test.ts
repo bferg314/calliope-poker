@@ -47,6 +47,6 @@ describe('cincinnati', () => {
 
   it('seats at most nine, so the deck lasts', () => {
     const t = tableWith(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'], 1000, { ...cincinnatiTable, maxSeats: 10 });
-    expect(() => t.apply({ type: 'start-hand', deck: seededDeck(42) })).toThrow(/at most 9/);
+    expect(() => t.apply({ type: 'start-hand', deck: seededDeck(42) })).toThrow(/seats nine/);
   });
 });

@@ -199,7 +199,7 @@ An opponent's seat, sized by its cell on a phone and 168px wide on the ellipse:
 └──────────────────┘
 ```
 
-The right-hand end of the stack line carries, in order of precedence: the win ("+1,240", while settling), the hand shown at showdown ("Two pair, kings"), this street's bet with its chips, or how many cards were drawn ("drew 3").
+The right-hand end of the stack line carries, in order of precedence: the win ("+1,240", while settling; in a hi-lo game "+60 high", "+60 low" or "+120 scoop", the word dropping where a narrow seat has no room for it), the hand shown at showdown ("Two pair, kings"), this street's bet with its chips, or how many cards were drawn ("drew 3").
 
 Face-down cards are a fan of backs, overlapped: how many, not what. Face-up cards (stud's up-cards, everything at a showdown) are index tiles (§3). When there are more than fit, as at a seven-card stud showdown, they overlap from the right, so every rank stays in view.
 
@@ -308,6 +308,8 @@ Board cards are dealt left to right into fixed slots (5 for community games; stu
 
 The result of a hand ("Alice wins the pot of 1,240 with two pair, kings and threes") is printed on the stage under the pot while the hand settles, in display italic on a hairline-ruled slip, and clamped to six lines in a narrow stage. After a showdown the five cards that won the main pot sit just above it as index tiles, in the order a player reads the hand (the made part first, then the kickers, high to low, wild cards last), and the slip's rule turns `--gold`. They are sized from the board, never smaller than a seat's tiles, and overlap from the right when the stage is narrow. A pot nobody contested shows the line alone.
 
+In a hi-lo game, when different cards won the high and the low (two players, or one player's two hands), the main pot's winners are two rows, each headed in `--t-micro` by its half and who won it ("high · Ann"). Off the wide layout the slip is then left out, since the headings say it, and kept for screen readers; the tiles are drawn small so both rows clear the player's own seat. The same five cards winning both halves, or no low at all, is one row and the slip. A low is read high to low with its ace last.
+
 ### 4.4 Your own seat
 
 The player's cards and next decision are the loudest things on the screen (§1). The seat is sized for the **most** cards the game can deal the player, not the cards held now, so it keeps one height through the hand and between hands and nothing above it moves. With two cards on a phone, name, stack and hand label sit beside the cards; with three or more, they are one line above the cards, which then get the full width. Seven stud cards overlap only as far as they must, always leaving at least 28px of each card, index side, in view.
@@ -382,7 +384,7 @@ Top to bottom, in a plain voice:
 - Join, straight under it: label "Got a code from someone?", the six-character code field (uppercase) and Join. Join stays usable when tables cannot be opened here, when the public tables are all in use, and while the key panel is open.
 - A ruled "Or play by yourself", then **Solo** and **Trainer**, two equal outline buttons side by side, each a title in the display face over one `--t-small` line about the game it deals ("Hold'em against five bots.", "Hold'em, with notes on every decision."). Each is one click to a table already dealing, for everyone with a name, host-only servers included. Each deals the last setup that started a table on this device (kept in `localStorage`, saved only once a table starts, and hold'em with no set length when there is none or it no longer reads), and its line says so: "Omaha against five bots, 50 hands.", "Hold'em for 25 hands, with notes on every decision." Each button's accessible name is its title alone; the line is its description.
 - Under them, "Custom Solo" (under Solo) and "Custom Trainer" (under Trainer), small buttons as wide as the button above, in quiet text with a 1px `--ink` outline (white on the dark themes), open a picker in place, a `--paper-2` panel; the link again or Escape folds it. Solo's picker has a row of lengths (Open, 10 min, 20 min, 10 hands, 25 hands, 50 hands; small buttons, the chosen one ink-filled, the last pick chosen) over a grid of game tiles, two columns on a phone and three from 560px: each an outline button with the game's name in the display face over the first sentence of its description, the last game played marked in small caps, and Dealer's choice last. The games are fetched when it opens, with a line while they load and "Try again" if they fail. Tapping a tile deals that game at the chosen length straight away; there is no Deal button. The trainer plays hold'em only, so its picker is the length row alone, and tapping a length deals.
-- A folio in display italic: "Fourteen games, from Hold'em to Badugi, or dealer's choice."
+- A folio in display italic: "Sixteen games, from Hold'em to Badugi, or dealer's choice."
 
 At a practice table the room code in the top bar is replaced by a plain small caps "solo" or "trainer", and the menu has no "Invite someone": there is nobody to share it with.
 
@@ -417,7 +419,7 @@ The QR is drawn as our own SVG from the module matrix, on a card-stock plate wit
 
 ### Session report
 
-A single printed sheet, scrollable. The date ("17 September") over the table's name. Winner at `--t-display`. A ledger table: name, buy-ins, re-buys, final stack, net. Then "Biggest pot", "Most hands won", "Luckiest draw" as three short cards. A footer folio: hands played, duration, variants played.
+A single printed sheet, scrollable. The date ("17 September") over the table's name. Winner at `--t-display`. A ledger table: name, buy-ins, re-buys, final stack, net. Then "Biggest pot, side pots included", "Most hands won", "Luckiest draw" as three short cards. A footer folio: hands played, duration, variants played.
 
 When the host priced a buy-in, the sheet settles up in real money as well as chips. The viewer's own payout — what the bank counts back for their chips — is printed between the winner and the ledger, ruled above and below. In the ledger, cash is set in `--t-micro` under the chip figure it came from, never in a column of its own: the in, out and net columns each carry their own amount, and a closing "the bank" row totals what was taken and what is owed. Payouts are worked out in cents and the odd cent goes to the largest fraction, so the column adds up to what came in the door. A night played for nothing prints no money at all.
 

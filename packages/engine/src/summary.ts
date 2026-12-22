@@ -33,6 +33,7 @@ export function summarizeHand(s: TableState): HandSummary {
       startStack: p.startStack,
       endStack: stillSeated ? st.stack : 0,
       handLabel: r.hands[p.seat]?.label ?? null,
+      ...(r.seconds?.[p.seat] ? { secondLabel: r.seconds[p.seat]!.label } : {}),
     });
   }
   const stakes: HandStakes = {
@@ -55,7 +56,10 @@ export function summarizeHand(s: TableState): HandSummary {
       const p = players.find((x) => x.seat === seat)!;
       return { seat, playerId: p.playerId, amount: p.won, handLabel: p.handLabel };
     }),
-    pots: r.pots.map((p) => ({ amount: p.amount, eligible: [...p.eligible], winners: [...p.winners], payouts: { ...p.payouts } })),
+    pots: r.pots.map((p) => ({
+      amount: p.amount, eligible: [...p.eligible], winners: [...p.winners], payouts: { ...p.payouts },
+      ...(p.sides ? { sides: p.sides.map((x) => ({ ...x, winners: [...x.winners], payouts: { ...x.payouts } })) } : {}),
+    })),
     ...(h.wild && h.wild.kind !== 'none' ? { wild: h.wild } : {}),
     log: [...h.log],
   };

@@ -1,7 +1,7 @@
 import type { Card } from '../cards.js';
 import type { HandRank } from '../evaluator.js';
 import type { WildTest } from '../wild.js';
-import type { BettingStructure } from '../types.js';
+import type { BettingStructure, SideName } from '../types.js';
 
 export interface StreetSpec {
   /** Short name for logs and effects: 'preflop', 'flop', 'third', and so on. */
@@ -29,6 +29,16 @@ export interface StreetSpec {
   bet: boolean;
   /** Which fixed-limit bet size applies on this street. */
   fixedLimitTier: 'small' | 'big';
+}
+
+/** A game whose pots are divided between two hands, such as high and low. */
+export interface SplitSpec {
+  /** The two sides, in order. The first takes the whole pot when the second has no winner. */
+  sides: [SideName, SideName];
+  /** Who gets the odd chip from halving a pot: the first side, or whichever side's winner is nearest the button's left. */
+  oddChip: 'first-side' | 'position';
+  /** The second side's hand, higher `value` winning, or null when it does not qualify. `evaluate` is the first side's. */
+  evaluateSecond: (hole: readonly Card[], board: readonly Card[], isWild?: WildTest) => HandRank | null;
 }
 
 export type VariantFamily = 'community' | 'stud' | 'draw' | 'other';
@@ -62,4 +72,8 @@ export interface VariantDefinition {
    * the highest up card brings it in, and the lowest showing hand acts first.
    */
   lowball?: boolean;
+  /** Each pot is divided between two hands (hi-lo). */
+  split?: SplitSpec;
+  /** How many hole cards must play, exactly, in the Omaha games. Absent: any of them may. The bots read it. */
+  holeCardsUsed?: 2;
 }

@@ -1,4 +1,4 @@
-import { bestHand } from '../evaluator.js';
+import { bestHand, bestLowEight } from '../evaluator.js';
 import type { VariantDefinition } from './types.js';
 
 export const stud7: VariantDefinition = {
@@ -18,6 +18,23 @@ export const stud7: VariantDefinition = {
   ],
   evaluate: (hole, board, isWild) => bestHand([...hole, ...board], isWild),
   firstToAct: 'best-showing',
+};
+
+/**
+ * Seven-card Stud Hi-Lo, eight or better: stud's deal, bring-in and betting,
+ * with each pot split between the best high hand and the best low, each any
+ * five of the seven. With no low of eight or under, the high takes it all.
+ */
+export const stud8: VariantDefinition = {
+  ...stud7,
+  id: 'stud8',
+  name: 'Stud Hi-Lo',
+  description: 'Seven-card stud where the best high hand and the best low, eight or better, split the pot.',
+  split: {
+    sides: ['high', 'low'],
+    oddChip: 'first-side',
+    evaluateSecond: (hole, board, isWild) => bestLowEight([...hole, ...board], isWild),
+  },
 };
 
 export const stud5: VariantDefinition = {

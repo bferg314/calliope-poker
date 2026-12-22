@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { legalActions, seededDeck } from '../src/index.js';
+import { evaluateCards, legalActions, seededDeck } from '../src/index.js';
 import { riggedDeck, tableWith } from './helpers.js';
 
 const studConfig = {
@@ -67,6 +67,52 @@ describe('seven-card stud', () => {
     expect(h.stage).toBe('settled');
     expect(h.board).toHaveLength(1);
     expect(h.deck).toHaveLength(52 - 8 * 6 - 1);
+  });
+});
+
+describe('a bring-in the low card cannot pay', () => {
+  const deal = (variantId: string, deck: string, stacks: number[]) => {
+    const t = tableWith(['Ann', 'Bob', 'Cid'], 500, { ...studConfig, variantMode: { kind: 'locked', variantId } });
+    stacks.forEach((x, i) => { t.state.seats[i]!.stack = x; });
+    t.state.button = 2;
+    return t.apply({ type: 'start-hand', deck: riggedDeck(deck.split(' ')) });
+  };
+
+  it('is still owed in full by everyone else, in every stud game', () => {
+    for (const [variantId, deck] of [['stud7', '3c 4d 5h 6s 7c 8d Kh 2s 9d'], ['razz', '3c 4d 5h 6s 7c 8d 4h Ks 9d'], ['stud5', '3c 4d 5h Kh 2s 9d']] as const) {
+      const t = deal(variantId, deck, [500, 500, 2]); // Cid's ante takes the last of the chips
+      expect(t.state.hand!.players[2]!.streetBet, variantId).toBe(0);
+      expect(legalActions(t.state, 0), variantId).toMatchObject({ canCheck: false, toCall: 5 });
+    }
+  });
+
+  it('asks one player with nobody to bet against only for what was posted', () => {
+    const t = deal('stud7', '3c 4d 5h 6s 7c 8d Kh 2s 9d', [500, 2, 2]);
+    expect(legalActions(t.state, 0)).toMatchObject({ canCheck: true, toCall: 0, raise: null });
+  });
+});
+
+describe('a shared last card', () => {
+  it('is part of the hand each player shows, so it can change who acts first', () => {
+    let changed = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const t = tableWith(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], 500, studConfig);
+      t.apply({ type: 'start-hand', deck: seededDeck(seed) });
+      for (let guard = 0; guard < 200 && t.state.hand!.streetIndex < 4; guard++) {
+        const seat = t.actor()!;
+        t.act(seat, legalActions(t.state, seat)!.canCheck ? { type: 'check' } : { type: 'call' });
+      }
+      const h = t.state.hand!;
+      const lead = (shared: string[]): number => {
+        const v = h.players.map((p) => evaluateCards([...p!.holeUp, ...shared]).value);
+        for (let k = 1; k <= 8; k++) if (v[(h.button + k) % 8] === Math.max(...v)) return (h.button + k) % 8;
+        return -1;
+      };
+      expect(h.board).toHaveLength(1);
+      expect(h.round.actor, `seed ${seed}`).toBe(lead(h.board));
+      if (lead(h.board) !== lead([])) changed++;
+    }
+    expect(changed).toBeGreaterThan(0);
   });
 });
 

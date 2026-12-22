@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  EngineError, betInput, chooseInput, drawInput, eligibleSeats, fullDeck, listVariants, mulberry32, reduce, shuffle, summaryFor, viewFor, type Rng,
+  EngineError, betInput, chooseInput, drawInput, eligibleSeats, fullDeck, listVariants, mulberry32, reduce, seatBlock, shuffle, summaryFor, viewFor, type Rng,
   type Action, type BetInput, type HandSummary, type TableEvent, type TableState,
 } from '@calliope/engine';
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
@@ -478,6 +478,8 @@ export class RoomManager {
         if (r.phase === 'paused') throw new RoomError('paused', 'Resume dealing first');
         if (r.phase !== 'playing') throw new RoomError('not-playing', 'The table is not playing');
         if (r.table.hand) throw new RoomError('hand-in-progress', 'A hand is already in progress');
+        const block = seatBlock(r.table);
+        if (block) throw new RoomError('too-many-players', `${block.message}.`);
         this.maybeStartHand(rt);
         return;
       }
@@ -670,6 +672,9 @@ export class RoomManager {
     // a pause, and resuming into play) cannot lose it: the hand being played
     // is the last when the cap says so, or when the end was asked for.
     if (r.phase === 'playing' && (r.endRequested || (r.table.hand && onLastHand(r)))) r.phase = 'final-hand';
+    // A dealer's choice called off because no game fits any more was never
+    // dealt, so it was not the last hand either.
+    if (r.phase === 'final-hand' && !r.endRequested && !r.table.hand && !handCapReached(r) && seatBlock(r.table)) r.phase = 'playing';
     this.syncHold(r, Date.now());
     r.clock.tickedAt = Date.now();
     this.armTimers(rt);
@@ -741,6 +746,10 @@ export class RoomManager {
 
     if (!h && (r.phase === 'playing' || r.phase === 'final-hand')) {
       if (r.phase === 'final-hand' || handCapReached(r)) { this.endNight(rt); return; }
+      // More players than any of its games seats: the table waits, with no timer.
+      // Anything that could change that (sitting out, leaving, busting, a re-buy,
+      // new settings) comes through here again.
+      if (seatBlock(t)) return;
       // With autoDeal off the host deals each hand by hand, via the `deal` command.
       if (r.settings.autoDeal) this.schedule(rt, 900, () => this.maybeStartHand(rt));
     }
@@ -797,6 +806,8 @@ export class RoomManager {
     const allowed = r.settings.variantMode.kind === 'dealers-choice' ? r.settings.variantMode.allowed : [r.settings.variantMode.variantId];
     const input = chooseInput(r.table, seat, allowed);
     if (!input) return;
+    // Nothing fits any more: the engine calls the hand off.
+    if (input.allowed.length === 0) { this.safeDispatch(rt, { type: 'timeout', seat }); return; }
     this.safeDispatch(rt, { type: 'choose-variant', seat, variantId: decideChoice(this.botFor(rt, seat), input, floatOf(rt)).value });
   }
 
@@ -954,6 +965,8 @@ export class RoomManager {
     // Dealing picks up again when they sit back in or buy back in.
     if (isPractice(r.mode) && !this.ownerInPlay(r)) return;
     if (handCapReached(r)) { this.endNight(rt); return; }
+    // Before the last hand is called, the stakes move or anything is counted.
+    if (seatBlock(r.table)) return;
     const now = Date.now();
     if (nightIsUp(r, now) || onLastHand(r)) r.phase = 'final-hand';
     this.applyLevel(rt, now);

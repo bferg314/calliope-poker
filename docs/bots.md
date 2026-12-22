@@ -7,8 +7,46 @@ seat can see. Bots are registered by id in `packages/bots/src/registry.ts`.
 ## Classic
 
 `classic:tight`, `classic:loose`, `classic:aggressive`, `classic:station`: the
-rule-based bot every table has had. It plays every game. Its decisions are
-pinned by `packages/bots/test/fixtures/classic.json` and must never change.
+rule-based bot every table has had. It plays every game. Its decisions in the
+games with one winner are pinned by `packages/bots/test/fixtures/classic.json`
+and must never change.
+
+## Classic in split-pot games
+
+In Omaha Hi-Lo and Stud Hi-Lo the classic bot weighs both halves of the pot
+(`src/hilo.ts`). `SPLIT_READS` in `src/strength.ts` names the read each split
+game is played by, so a new one has to say how its bots think.
+
+- The low is counted, not guessed: over every way the unseen cards can fall,
+  how often anyone ends with a low, how often this seat's is best, and how
+  often it is tied and so paid half as much. Omaha uses exactly two hole cards;
+  stud reads what the others show.
+- The high is the estimate every game uses, turned into a chance of winning by
+  curves measured from hands played out with no folding.
+- Together they give a share of the pot. With no low possible the high plays
+  for all of it; with one possible only for others, for half.
+- A call is weighed on that share against the price. Betting and raising go by
+  strength, the hand that would expect as much with one winner. Early streets
+  are pressed, late ones played with care, and in Omaha a hand good both ways
+  is worth extra and a bare low in a crowd a little less.
+
+`npm run gate:hilo --workspace @calliope/bots` is the bar: each personality
+must beat a copy of itself that knows only the high (registered in the script,
+so no table can seat one), 4,000 duplicate deals a line at each game's own
+betting, with the 95% interval above zero, no errors, no illegal decisions and
+p99 under 25 ms.
+
+Last run: 2026-12-22, seed 1 (tuning was done on seeds 77 to 80). Every line
+passed, p99 at most 1.1 ms. Two earlier versions failed lines on this seed and
+were reworked on the tuning seeds. Big blinds per 100 hands against the
+high-only copy, with the 95% interval:
+
+| game | table | tight | loose | aggressive | station |
+|---|---|---|---|---|---|
+| Omaha Hi-Lo | heads-up | +52.1 [+49.3, +54.9] | +36.8 [+31.5, +42.0] | +51.8 [+44.2, +59.3] | +22.1 [+18.5, +25.8] |
+| Omaha Hi-Lo | 6-max (3 v 3) | +18.9 [+17.8, +20.0] | +14.5 [+11.7, +17.4] | +20.8 [+17.3, +24.4] | +22.4 [+19.1, +25.7] |
+| Stud Hi-Lo | heads-up | +5.5 [+1.8, +9.3] | +27.6 [+21.2, +34.0] | +33.0 [+22.2, +43.8] | +32.5 [+26.4, +38.5] |
+| Stud Hi-Lo | 6-max (3 v 3) | +4.6 [+1.0, +8.3] | +24.9 [+18.2, +31.7] | +32.9 [+24.4, +41.4] | +49.1 [+41.2, +56.9] |
 
 ## Sharp
 

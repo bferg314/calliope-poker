@@ -4,11 +4,13 @@ import { bestHand, bestLow, evaluateCards, type HandRank, labelInSentence } from
 import {
   bettingLabel, legalActions, minBet, playersInHand, playersWhoCanAct, resolveBetting,
 } from './betting.js';
+import { allowedVariants, eligibleSeats, gamesThatFit, seatBlock } from './fit.js';
 import { awardPots, buildPots } from './pots.js';
 import { getVariant, hasVariant } from './registry.js';
+import { liveResults, splitLines } from './outcome.js';
 import { summarizeHand } from './summary.js';
 import type {
-  Action, HandLogEntry, HandPlayer, HandState, LogKind, SeatIndex, TableConfig, TableEffect, TableEvent, TableState,
+  Action, HandLogEntry, HandPlayer, HandResult, HandState, LogKind, SeatIndex, TableConfig, TableEffect, TableEvent, TableState,
 } from './types.js';
 import type { VariantDefinition } from './variants/types.js';
 import { clone } from './util.js';
@@ -86,14 +88,6 @@ function isHandActive(s: TableState): boolean {
   return s.hand !== null && s.hand.stage !== 'settled';
 }
 
-export function eligibleSeats(s: TableState): SeatIndex[] {
-  const out: SeatIndex[] = [];
-  s.seats.forEach((seat, i) => {
-    if (seat && !seat.sittingOut && seat.stack > 0) out.push(i);
-  });
-  return out;
-}
-
 /** First seat strictly after `from` (clockwise, wrapping) that satisfies `pred`, or -1. */
 function nextSeat(s: TableState, from: SeatIndex, pred: (i: SeatIndex) => boolean): SeatIndex {
   const n = s.config.maxSeats;
@@ -127,11 +121,6 @@ function log(h: HandState, kind: LogKind, seat: SeatIndex | null, text: string, 
 
 function nameOf(s: TableState, h: HandState, seat: SeatIndex): string {
   return h.players[seat]?.name ?? s.seats[seat]?.name ?? `Seat ${seat + 1}`;
-}
-
-function allowedVariants(s: TableState): string[] {
-  const m = s.config.variantMode;
-  return m.kind === 'locked' ? [m.variantId] : m.allowed;
 }
 
 // ---------- seating ----------
@@ -239,6 +228,8 @@ function startHand(s: TableState, deck: string[], variantId: string | undefined,
   if (!isFullDeck(deck)) throw new EngineError('bad-deck', 'A full shuffled deck is required');
   const eligible = eligibleSeats(s);
   if (eligible.length < 2) throw new EngineError('not-enough-players', 'At least two players with chips are needed');
+  const block = seatBlock(s);
+  if (block) throw new EngineError('too-many-players', block.message);
 
   let button: SeatIndex;
   if (s.button === -1 || !s.seats[s.button]) {
@@ -301,9 +292,19 @@ function chooseVariant(s: TableState, seat: SeatIndex, variantId: string, wild: 
   deal(s, variantId, wild ?? NO_WILD, effects);
 }
 
+/**
+ * Pick for a dealer who has not: the last game dealt if the table can seat it,
+ * else the first that fits. If none does (the list changed while they were
+ * choosing), the hand is called off, and the table waits for one that will.
+ */
 function autoChoose(s: TableState, effects: TableEffect[]): void {
-  const allowed = allowedVariants(s);
-  const id = s.lastVariantId && allowed.includes(s.lastVariantId) ? s.lastVariantId : allowed[0]!;
+  const fits = gamesThatFit(allowedVariants(s), s.hand!.players.filter(Boolean).length);
+  const id = s.lastVariantId && fits.includes(s.lastVariantId) ? s.lastVariantId : fits[0];
+  if (id === undefined) {
+    s.hand = null;
+    s.handNumber--;
+    return;
+  }
   deal(s, id, s.config.wild, effects);
 }
 
@@ -367,8 +368,14 @@ function deal(s: TableState, variantId: string, wild: Wild | undefined, effects:
     const bi = bringInSeat(s, h);
     const posted = postStreetBet(s, h, bi, cfg.bringIn);
     h.players[bi]!.acted = true;
-    h.round.currentBet = posted;
-    log(h, 'pot', bi, `${nameOf(s, h, bi)} brings it in for ${posted}`);
+    // Short of chips for it, they post what they have, and everyone else still
+    // owes the whole bring-in. One player left to act has nobody to bet
+    // against, so they owe only what was posted.
+    const owed = playersWhoCanAct(h).filter((p) => p.seat !== bi).length > 1 ? Math.max(posted, cfg.bringIn) : posted;
+    h.round.currentBet = owed;
+    log(h, 'pot', bi, owed > posted
+      ? `${nameOf(s, h, bi)} has the bring-in and is all in${posted > 0 ? ` for ${posted}` : ''}; it is ${owed} to call`
+      : `${nameOf(s, h, bi)} brings it in for ${posted}`);
     h.round.actor = nextActor(s, h, bi);
   }
   proceed(s, effects);
@@ -591,7 +598,8 @@ function startRound(s: TableState, h: HandState, v: VariantDefinition): void {
     for (let k = 1; k <= s.config.maxSeats; k++) {
       const i = (h.button + k) % s.config.maxSeats;
       if (!inHand(h, i)) continue;
-      const up = h.players[i]!.holeUp.slice(-5);
+      // A shared card, dealt when stud runs short, is part of everyone's showing hand.
+      const up = [...h.players[i]!.holeUp, ...h.board].slice(-5);
       const val = up.length ? (v.lowball ? bestLow : evaluateCards)(up, wildTest(h.wild)).value : 0;
       if (val > bestVal) { bestVal = val; first = i; }
     }
@@ -796,18 +804,30 @@ function settle(s: TableState, h: HandState, showdown: boolean, effects: TableEf
   const v = getVariant(h.variantId);
   const contenders = playersInHand(h);
   const ranks = new Map<SeatIndex, HandRank>();
+  const seconds = new Map<SeatIndex, HandRank>();
+  const isWild = wildTest(h.wild);
   if (showdown) {
     for (const p of contenders) {
       p.revealed = true;
-      ranks.set(p.seat, v.evaluate([...p.holeDown, ...p.holeUp], h.board, wildTest(h.wild)));
+      const hole = [...p.holeDown, ...p.holeUp];
+      ranks.set(p.seat, v.evaluate(hole, h.board, isWild));
+      const second = v.split?.evaluateSecond(hole, h.board, isWild);
+      if (second) seconds.set(p.seat, second);
     }
   } else {
     for (const p of contenders) ranks.set(p.seat, { category: 0, ranks: [], value: 0, label: '', cards: [] });
   }
   const pots = buildPots(h.players);
-  const awards = awardPots(pots, ranks, h.button, s.config.maxSeats);
+  // When everyone else folded, the last player takes it all and no low is looked for.
+  const split = showdown ? v.split : undefined;
+  const awards = awardPots(pots, ranks, h.button, s.config.maxSeats, split && { ranks: seconds, sides: split.sides, oddChip: split.oddChip });
   const winners = new Set<SeatIndex>();
-  for (const award of awards) {
+  const hands: Record<SeatIndex, HandRank> = showdown ? Object.fromEntries(ranks) : {};
+  const results: HandResult = {
+    showdown, pots: awards, hands, ...(split ? { seconds: Object.fromEntries(seconds) } : {}), net: {}, winners: [],
+  };
+  const read = liveResults(results, (seat) => nameOf(s, h, seat));
+  for (const [i, award] of awards.entries()) {
     for (const [seatKey, amt] of Object.entries(award.payouts)) {
       const seat = Number(seatKey);
       const st = s.seats[seat];
@@ -817,7 +837,11 @@ function settle(s: TableState, h: HandState, showdown: boolean, effects: TableEf
     }
     const names = award.winners.map((w) => nameOf(s, h, w));
     const label = showdown && award.winners[0] !== undefined ? ranks.get(award.winners[0])?.label : undefined;
-    const potName = awards.length > 1 ? (award === awards[0] ? 'the main pot' : 'a side pot') : 'the pot';
+    const potName = awards.length > 1 ? (i === 0 ? 'the main pot' : 'a side pot') : 'the pot';
+    if (award.sides) {
+      for (const line of splitLines(read[i]!, potName)) log(h, 'result', line.seat, line.text);
+      continue;
+    }
     if (names.length === 1) {
       log(h, 'result', award.winners[0]!, `${names[0]} wins ${potName} of ${award.amount}${label ? ` with ${labelInSentence(label)}` : ''}`);
     } else if (names.length > 1) {
@@ -825,14 +849,12 @@ function settle(s: TableState, h: HandState, showdown: boolean, effects: TableEf
     }
   }
   const net: Record<SeatIndex, number> = {};
-  const hands: Record<SeatIndex, HandRank> = {};
   for (const p of h.players) {
     if (!p) continue;
     const st = s.seats[p.seat];
     net[p.seat] = st && st.playerId === p.playerId ? st.stack - p.startStack : -p.committed;
-    if (showdown && ranks.has(p.seat)) hands[p.seat] = ranks.get(p.seat)!;
   }
-  h.results = { showdown, pots: awards, hands, net, winners: [...winners] };
+  h.results = { ...results, net, winners: [...winners] };
   h.stage = 'settled';
   h.round.actor = null;
   effects.push({ type: 'hand-settled', summary: summarizeHand(s) });

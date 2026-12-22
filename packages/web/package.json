@@ -25,6 +25,7 @@
     "e2e:templates": "node e2e/templates.mjs",
     "e2e:sharp-bots": "node e2e/sharp-bots.mjs",
     "e2e:bet-slip": "node e2e/bet-slip.mjs",
+    "e2e:hi-lo": "node e2e/hi-lo.mjs",
     "e2e:practice": "node e2e/practice.mjs"
   },
   "dependencies": {

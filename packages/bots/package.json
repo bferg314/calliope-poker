@@ -14,7 +14,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "harness": "tsx scripts/harness.ts",
-    "gate": "tsx scripts/gate.ts"
+    "gate": "tsx scripts/gate.ts",
+    "gate:hilo": "tsx scripts/gate-hilo.ts"
   },
   "dependencies": {
     "@calliope/engine": "*",

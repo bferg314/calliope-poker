@@ -41,8 +41,8 @@ const out = (n) => path.join(OUT, n);
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const list = (v, d) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : d);
 
-const MAX_PLAYERS = { holdem: 8, omaha: 8, pineapple: 8, atomic: 8, cincinnati: 8, stud5: 8, stud7: 8, razz: 8, draw5: 6, draw27: 6, badugi: 6, three: 8, draw3: 8, bluff: 8 };
-const VARIANTS = list(process.env.VARIANTS, ['holdem', 'omaha', 'pineapple', 'atomic', 'cincinnati', 'stud5', 'stud7', 'razz', 'draw5', 'draw27', 'badugi', 'three', 'draw3', 'bluff']);
+const MAX_PLAYERS = { holdem: 8, omaha: 8, omaha8: 8, pineapple: 8, atomic: 8, cincinnati: 8, stud5: 8, stud7: 8, stud8: 8, razz: 8, draw5: 6, draw27: 6, badugi: 6, three: 8, draw3: 8, bluff: 8 };
+const VARIANTS = list(process.env.VARIANTS, ['holdem', 'omaha', 'omaha8', 'pineapple', 'atomic', 'cincinnati', 'stud5', 'stud7', 'stud8', 'razz', 'draw5', 'draw27', 'badugi', 'three', 'draw3', 'bluff']);
 const COUNTS = list(process.env.COUNTS, ['3', '6', '8']).map(Number);
 // VIEWPORTS takes sizes and presets, mixed: `phones`, `tablet`, `desktop`, `all`.
 const VIEWPORT_PRESETS = {
@@ -384,7 +384,7 @@ async function lateEnough(variant) {
     const board = document.querySelectorAll('.board .card-face, .board .card-tile').length;
     const own = document.querySelectorAll('.own-seat .card').length;
     const drew = /drew \d/.test(document.querySelector('.own-seat')?.textContent ?? '');
-    if (v === 'stud7' || v === 'razz') return own >= 6;
+    if (v === 'stud7' || v === 'stud8' || v === 'razz') return own >= 6;
     if (v === 'stud5') return own >= 4;
     if (v === 'draw5' || v === 'draw3' || v === 'draw27' || v === 'badugi') return drew;
     if (v === 'three') return own >= 3;

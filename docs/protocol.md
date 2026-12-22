@@ -139,6 +139,16 @@ Finished rooms are dropped from memory and Redis six hours after they end. A
 socket still open gets the fatal error `no-room`, and the client falls back to
 `GET /api/rooms/:code/report`, which reads Postgres. Room codes are never reused.
 
+### Split pots
+
+`GET /api/rooms/:code/hands` items and the report's `biggestPot` carry an
+optional `split`, one line saying how a hi-lo hand came out ("Ann won the high,
+Bob the low"). It is absent for games with one winner, for hands everyone else
+folded, and for anything saved before it existed. In a hand's detail and in a
+snapshot, each pot has optional `sides` (`side` is `high`, `low` or `both`, with
+`amount`, `winners` and `payouts`); a single `high` side means nobody had a low.
+`results.seconds` and a player's `secondLabel` hold the low hands.
+
 ### Test mode
 
 With `CALLIOPE_TEST_MODE=1` (refused under `NODE_ENV=production` and on any
@@ -195,6 +205,10 @@ The night is measured in **playing time**, not wall time, so a pause does not bu
 `extend` takes exactly one of `minutes` or `hands`, and it must match the night's end: `hands` only on a hand-capped night, where it raises `settings.end.hands` (to 500 at most, else `extend-too-long`), and `minutes` on any other (`extend-unit` otherwise; both or neither is `bad-extend`). An extension takes back a last hand that the clock or the cap called, never one the host asked for with `end-night` or the server's closing of the table.
 
 A Redis record written with a `hands` end does not parse under a build from before it. Roll back only with no hand-capped night live, or end those nights first.
+
+### More players than the game seats
+
+A hand is dealt only when at least one of the table's games seats everyone who would be dealt in (`seatBlock` and `gamesThatFit` in `packages/engine/src/fit.ts`, the one rule for the automatic deal, `deal`, the dealer's picker, the bots' choice and the choice made on a timeout). When none does, the room stays `playing` with no hand and no timer; nothing is counted, the stakes don't move and the last hand is not called. The client works out the same answer from the snapshot and says why ("Five-card Draw seats six; two players need to sit out"). Anything that changes who is dealt in, or the games, starts the deal again. `deal` is refused meanwhile with `too-many-players`. A dealer's choice whose list changes while the dealer is choosing, leaving nothing that fits, is called off as if it had never started.
 
 ### Levels
 
