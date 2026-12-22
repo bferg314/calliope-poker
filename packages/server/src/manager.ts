@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  EngineError, betInput, chooseInput, drawInput, eligibleSeats, fullDeck, listVariants, mulberry32, reduce, seatBlock, shuffle, summaryFor, viewFor, type Rng,
-  type Action, type BetInput, type HandSummary, type TableEvent, type TableState,
+  EngineError, betInput, chooseInput, drawInput, eligibleSeats, fullDeck, listVariants, mulberry32, reduce, seatBlock, shuffle, skipNote, summaryFor, variantIdsOf, viewFor, type Rng,
+  type Action, type BetInput, type HandState, type HandSummary, type TableEvent, type TableState,
 } from '@calliope/engine';
 import { classicId, decideBet, decideChoice, decideDraw, getBot, pickBotName, type Bot } from '@calliope/bots';
 import {
@@ -496,7 +496,7 @@ export class RoomManager {
         const next = roomSettingsSchema.parse({ ...r.settings, ...cmd.settings });
         // The coach supports what sharp plays and nothing else.
         if (r.mode === 'trainer' && !sharpFitsTable(next)) throw new RoomError('trainer-settings', TRAINER_UNFIT_MESSAGE);
-        for (const id of next.variantMode.kind === 'locked' ? [next.variantMode.variantId] : next.variantMode.allowed) {
+        for (const id of variantIdsOf(next.variantMode)) {
           if (!listVariants().some((v) => v.id === id)) throw new RoomError('bad-variant', `Unknown game ${id}`);
         }
         const prev = r.settings;
@@ -803,8 +803,7 @@ export class RoomManager {
 
   private botChoose(rt: RoomRuntime, seat: number): void {
     const r = rt.record;
-    const allowed = r.settings.variantMode.kind === 'dealers-choice' ? r.settings.variantMode.allowed : [r.settings.variantMode.variantId];
-    const input = chooseInput(r.table, seat, allowed);
+    const input = chooseInput(r.table, seat, variantIdsOf(r.settings.variantMode));
     if (!input) return;
     // Nothing fits any more: the engine calls the hand off.
     if (input.allowed.length === 0) { this.safeDispatch(rt, { type: 'timeout', seat }); return; }
@@ -973,6 +972,12 @@ export class RoomManager {
     // Both jokers go in every time; the engine takes them out unless jokers are wild.
     const deck = shuffle(fullDeck(2), intOf(rt));
     this.safeDispatch(rt, { type: 'start-hand', deck });
+    // A rotation that passed a game over tells the table which, and why.
+    const skipped = (rt.record.table.hand as HandState | null)?.rotation?.skipped ?? [];
+    if (skipped.length > 0) {
+      const message = `${skipped.map(skipNote).join('. ')}.`;
+      for (const c of rt.clients) c.send({ type: 'notice', code: 'game-skipped', message });
+    }
   }
 
   /**

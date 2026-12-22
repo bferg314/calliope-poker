@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { legalActions, listVariants, mulberry32, type Action } from '@calliope/engine';
-import { DEALERS_CHOICE, type ClientMessage } from '@calliope/shared';
+import { legalActions, listVariants, mulberry32, variantIdsOf, type Action } from '@calliope/engine';
+import { DEALERS_CHOICE, rotationPreset, ROTATIONS, type ClientMessage } from '@calliope/shared';
 import { RoomManager, type ManagerDeps, type RoomRuntime } from '../src/manager.js';
 import type { RoomRecord } from '../src/room.js';
 
 /**
- * Twenty hands of solo in every game and in dealer's choice, against the
+ * Twenty hands of solo in every game, in dealer's choice and in each rotation, against the
  * bots the table seats, on seeded deals and fake timers. The owner's seat is
  * played legally, through bets, draws, discards, dealer's choice picks and
  * re-buys, so nothing waits on a timeout. Nothing may log an error, and no
@@ -16,7 +16,7 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 const HANDS = 20;
-const games = [...listVariants().map((v) => v.id), DEALERS_CHOICE];
+const games = [...listVariants().map((v) => v.id), DEALERS_CHOICE, ...ROTATIONS.map((x) => x.id)];
 
 async function play(game: string): Promise<{ rt: RoomRuntime; logs: unknown[]; timeouts: number[]; owned: { choices: number; botChoices: number; draws: number; rebuys: number } }> {
   const logs: unknown[] = [];
@@ -58,8 +58,7 @@ async function play(game: string): Promise<{ rt: RoomRuntime; logs: unknown[]; t
     if (h?.stage === 'choosing' && h.chooser !== null && lastChoice !== table.handNumber) {
       lastChoice = table.handNumber;
       if (h.chooser === 0) {
-        const vm = r().settings.variantMode;
-        const allowed = vm.kind === 'dealers-choice' ? vm.allowed : [vm.variantId];
+        const allowed = variantIdsOf(r().settings.variantMode);
         owned.choices++;
         send({ type: 'choose-variant', variantId: allowed[owned.choices % allowed.length]! });
         continue;
@@ -110,6 +109,13 @@ describe('solo in every game', () => {
         expect(owned.choices).toBeGreaterThan(0);
         expect(owned.botChoices).toBeGreaterThan(0);
         expect(Object.keys(rt.record.report!.variantsPlayed).length).toBeGreaterThan(1);
+      }
+      const rotation = rotationPreset(game);
+      if (rotation) {
+        // Six players: six hands of each game, in order, each at its own betting.
+        expect(rt.record.hands.map((h) => `${h.variantId} ${h.betting}`)).toEqual(
+          Array.from({ length: HANDS }, (_, i) => rotation.games[Math.floor(i / 6)]!).map((g) => `${g.variantId} ${g.betting}`),
+        );
       }
       const v = listVariants().find((x) => x.id === game);
       if (v?.streets.some((s) => s.draw)) expect(owned.draws).toBeGreaterThan(0);

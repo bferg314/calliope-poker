@@ -28,7 +28,7 @@ export const practiceLengthSchema = z.discriminatedUnion('kind', [
 ]);
 export type PracticeLength = z.infer<typeof practiceLengthSchema>;
 
-/** A game (a variant id, or `dealers-choice`) and a length. */
+/** A game (a variant id, `dealers-choice`, or a named rotation such as `horse`) and a length. */
 export const practiceChoiceSchema = z.object({
   game: z.string().min(2).max(32),
   length: practiceLengthSchema,
