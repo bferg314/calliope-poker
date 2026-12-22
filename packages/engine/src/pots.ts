@@ -1,5 +1,5 @@
 import type { HandRank } from './evaluator.js';
-import type { HandPlayer, PotAward, SeatIndex } from './types.js';
+import type { HandPlayer, PotAward, SeatIndex, SideAward, SideName } from './types.js';
 
 export interface Pot {
   amount: number;
@@ -45,34 +45,80 @@ export function buildPots(players: readonly (HandPlayer | null)[]): Pot[] {
   return pots;
 }
 
+/** What a split-pot game adds to `awardPots`: each qualifying seat's hand for the second side, and how halves are cut. */
+export interface SecondSide {
+  ranks: ReadonlyMap<SeatIndex, HandRank>;
+  sides: readonly [SideName, SideName];
+  oddChip: 'first-side' | 'position';
+}
+
 /**
- * Award pots to the best eligible hand(s). Odd chips go to the first winner
- * clockwise from the button.
+ * Award pots to the best eligible hand(s). Odd chips go one each to the
+ * winners, clockwise from the button; nobody is listed with a payout of zero.
+ *
+ * With `second`, each pot is halved between the best hand of each side among
+ * the players eligible for that pot. The first side takes it all when nobody
+ * there has a hand for the second, and when exactly the same players win both
+ * it is shared between them once, so no chip is lost to rounding twice.
  */
 export function awardPots(
   pots: readonly Pot[],
   ranks: ReadonlyMap<SeatIndex, HandRank>,
   button: SeatIndex,
   seatCount: number,
+  second?: SecondSide,
 ): PotAward[] {
   const distance = (s: SeatIndex): number => (s - button - 1 + seatCount) % seatCount;
-  const clockwiseFromButton = (seats: readonly SeatIndex[]): SeatIndex[] =>
-    [...seats].sort((a, b) => distance(a) - distance(b));
 
-  return pots.map((pot) => {
-    const contenders = pot.eligible.filter((s) => ranks.has(s));
-    let best = -Infinity;
-    for (const s of contenders) best = Math.max(best, ranks.get(s)!.value);
-    const winners = clockwiseFromButton(contenders.filter((s) => ranks.get(s)!.value === best));
+  /** The best hands among `seats`, clockwise from the button. */
+  const best = (seats: readonly SeatIndex[], by: ReadonlyMap<SeatIndex, HandRank>): SeatIndex[] => {
+    const contenders = seats.filter((s) => by.has(s));
+    const top = Math.max(-Infinity, ...contenders.map((s) => by.get(s)!.value));
+    return contenders.filter((s) => by.get(s)!.value === top).sort((a, b) => distance(a) - distance(b));
+  };
+
+  const share = (amount: number, winners: readonly SeatIndex[]): Record<SeatIndex, number> => {
     const payouts: Record<SeatIndex, number> = {};
-    if (winners.length > 0) {
-      const share = Math.floor(pot.amount / winners.length);
-      let remainder = pot.amount - share * winners.length;
-      for (const w of winners) {
-        payouts[w] = share + (remainder > 0 ? 1 : 0);
-        if (remainder > 0) remainder--;
+    const each = Math.floor(amount / winners.length);
+    const odd = amount - each * winners.length;
+    winners.forEach((w, i) => {
+      const paid = each + (i < odd ? 1 : 0);
+      if (paid > 0) payouts[w] = paid;
+    });
+    return payouts;
+  };
+
+  return pots.map((pot): PotAward => {
+    const first = best(pot.eligible, ranks);
+    const base = { amount: pot.amount, eligible: [...pot.eligible] };
+    if (!second) {
+      const payouts = share(pot.amount, first);
+      return { ...base, winners: first.filter((w) => w in payouts), payouts };
+    }
+    const other = best(pot.eligible, second.ranks);
+    let sides: SideAward[];
+    if (other.length === 0 || sameSet(first, other)) {
+      const side = other.length === 0 ? second.sides[0] : 'both';
+      sides = [{ side, amount: pot.amount, winners: first, payouts: share(pot.amount, first) }];
+    } else {
+      const half = Math.floor(pot.amount / 2);
+      const toFirst = second.oddChip === 'first-side' || distance(first[0]!) <= distance(other[0]!);
+      const firstHalf = toFirst ? pot.amount - half : half;
+      sides = [
+        { side: second.sides[0], amount: firstHalf, winners: first, payouts: share(firstHalf, first) },
+        { side: second.sides[1], amount: pot.amount - firstHalf, winners: other, payouts: share(pot.amount - firstHalf, other) },
+      ];
+    }
+    const payouts: Record<SeatIndex, number> = {};
+    const winners: SeatIndex[] = [];
+    for (const s of sides) {
+      for (const w of s.winners) {
+        const paid = s.payouts[w];
+        if (paid === undefined) continue;
+        if (!winners.includes(w)) winners.push(w);
+        payouts[w] = (payouts[w] ?? 0) + paid;
       }
     }
-    return { amount: pot.amount, eligible: [...pot.eligible], winners, payouts };
+    return { ...base, winners, payouts, sides };
   });
 }

@@ -1,4 +1,4 @@
-import { bestHandOmaha } from '../evaluator.js';
+import { bestHandOmaha, bestLowEightOmaha } from '../evaluator.js';
 import type { VariantDefinition } from './types.js';
 
 export const omaha: VariantDefinition = {
@@ -17,4 +17,23 @@ export const omaha: VariantDefinition = {
   ],
   evaluate: (hole, board, isWild) => bestHandOmaha(hole, board, isWild),
   firstToAct: 'left-of-button',
+  holeCardsUsed: 2,
+};
+
+/**
+ * Omaha Hi-Lo, eight or better: the best high hand and the best low split each
+ * pot, each made from exactly two hole cards and three from the board, and not
+ * always the same ones. With no low of eight or under, the high takes it all.
+ */
+export const omaha8: VariantDefinition = {
+  ...omaha,
+  id: 'omaha8',
+  name: 'Omaha Hi-Lo',
+  description: 'Omaha where the best high hand and the best low, eight or better, split the pot.',
+  defaultBetting: 'fixed-limit',
+  split: {
+    sides: ['high', 'low'],
+    oddChip: 'first-side',
+    evaluateSecond: (hole, board, isWild) => bestLowEightOmaha(hole, board, isWild),
+  },
 };

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { isJoker, wildLabel, type Wild } from '@calliope/engine';
-import { BADUGI_RANKS, DEUCE_SEVEN_RANKS, FIVE_CARD_RANKS, GUIDES, LOW_RANKS, THREE_CARD_RANKS } from '../guides.js';
+import { BADUGI_RANKS, DEUCE_SEVEN_RANKS, FIVE_CARD_RANKS, GUIDES, LOW_EIGHT_RANKS, LOW_RANKS, THREE_CARD_RANKS } from '../guides.js';
 import { Card } from './Card.js';
 import { useConfirm } from './Modal.js';
 
@@ -58,22 +58,20 @@ export function GameGuide({ games, first, wild }: { games: { id: string; name: s
       </div>
 
       <div>
-        <div className="label">what wins</div>
+        <div className="label">{guide.second ? 'what wins the high' : 'what wins'}</div>
         {guide.ranking === 'high-card' ? (
           <p>The highest card. Aces are high and suits do not count, so two kings split the pot.</p>
         ) : (
-          <ol className="game-guide-ranks">
-            {ranks.map((r, i) => (
-              <li key={i}>
-                <span className="name">{r.name}</span>
-                <span className="cards">
-                  {r.example.map((c, i) => <Card key={i} card={c} width={26} mode="tile" wild={isJoker(c)} />)}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <RankChart ranks={ranks} />
         )}
       </div>
+
+      {guide.second && (
+        <div>
+          <div className="label">what wins the low</div>
+          <RankChart ranks={LOW_EIGHT_RANKS} />
+        </div>
+      )}
 
       {(guide.notes.length > 0 || wilds) && (
         <ul className="game-guide-notes">
@@ -83,11 +81,27 @@ export function GameGuide({ games, first, wild }: { games: { id: string; name: s
               <strong>{wilds.charAt(0).toUpperCase() + wilds.slice(1)}.</strong> A wild card stands for any card at all, even one you already
               hold, and is ringed on the table.{' '}
               {lowGame ? 'In a low game it plays as whatever card leaves your lowest hand.' : 'With wild cards, five of a kind beats a straight flush.'}
+              {guide.second && ' For the low it plays as the lowest card your hand is missing.'}
             </li>
           )}
         </ul>
       )}
     </div>
+  );
+}
+
+function RankChart({ ranks }: { ranks: readonly { name: string; example: string[] }[] }): JSX.Element {
+  return (
+    <ol className="game-guide-ranks">
+      {ranks.map((r, i) => (
+        <li key={i}>
+          <span className="name">{r.name}</span>
+          <span className="cards">
+            {r.example.map((c, k) => <Card key={k} card={c} width={26} mode="tile" wild={isJoker(c)} />)}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

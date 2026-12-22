@@ -13,6 +13,8 @@ export interface Guide {
   steps: string[];
   /** Which ranking decides the hand. */
   ranking: Ranking;
+  /** In a game that splits the pot, what wins the other half. */
+  second?: 'low-eight';
   /** What catches people out. */
   notes: string[];
 }
@@ -43,6 +45,23 @@ export const GUIDES: Record<string, Guide> = {
     notes: [
       'Your hand is exactly two of your four cards with exactly three from the table. Never one, never three.',
       'Four hearts on the table is no flush for you unless two of your own cards are hearts.',
+    ],
+  },
+  omaha8: {
+    summary: 'Omaha with two winners: the best high hand and the best low hand split the pot.',
+    steps: [
+      BLINDS,
+      'Everyone gets four cards face down. A round of betting.',
+      "Then the flop, the turn and the river, as in hold'em, each followed by a round of betting.",
+      'At the showdown the best high hand takes half and the best low hand the other half. The cards speak: nobody has to say which they are playing for.',
+    ],
+    ranking: 'five',
+    second: 'low-eight',
+    notes: [
+      'A low is five different cards of eight or under, aces low. If nobody has one, the high hand takes the whole pot.',
+      'Each half uses exactly two of your four cards with exactly three from the table, and the two halves may use different ones. So there is no low unless three different cards of eight or under are on the table.',
+      'Winning both halves is a scoop, and it is what you are playing for. Tie for the low and you get only a quarter of the pot, which can be less than you put in: an ace and a two with nothing else is a hand to be careful with.',
+      'When a pot does not halve evenly, the odd chip goes to the high.',
     ],
   },
   pineapple: {
@@ -99,6 +118,24 @@ export const GUIDES: Record<string, Guide> = {
       'From fourth street on, whoever shows the best hand acts first.',
       'Your hand is the best five of your seven. Your face-down cards are marked "hidden" on your side: nobody else can see them.',
       'Bets are small on third and fourth streets and double from fifth.',
+    ],
+  },
+  stud8: {
+    summary: 'Seven-card stud with two winners: the best high hand and the best low hand split the pot.',
+    steps: [
+      'Everyone antes.',
+      'Third street: two cards face down and one face up. The lowest card showing must bring it in (a small forced bet; aces are high for this), then a round of betting.',
+      'Fourth, fifth and sixth streets: one more face up each, each with a round of betting.',
+      'Seventh street: a last card face down, a last round of betting, then the showdown.',
+      'The best high hand takes half and the best low hand the other half. The cards speak: nobody has to say which they are playing for.',
+    ],
+    ranking: 'five',
+    second: 'low-eight',
+    notes: [
+      'A low is five different cards of eight or under, aces low. If nobody has one, the high hand takes the whole pot.',
+      'Each half is any five of your seven cards, and the two may share cards: 6-5-4-3-2 is a six low and a straight.',
+      'Winning both halves is a scoop, and it is what you are playing for. Tie for the low and you get only a quarter of the pot.',
+      'From fourth street on, whoever shows the best high hand acts first. When a pot does not halve evenly, the odd chip goes to the high.',
     ],
   },
   razz: {
@@ -220,6 +257,15 @@ export const LOW_RANKS: { name: string; example: string[] }[] = [
   { name: 'Eight low', example: ['8d', '7c', '5s', '3h', 'Ad'] },
   { name: 'King low', example: ['Kc', 'Jd', '9h', '6s', '4c'] },
   { name: 'Pair', example: ['Ah', 'Ac', '2d', '3s', '4h'] },
+];
+
+/** The lows that can win half of a hi-lo pot, best first. Anything over an eight, or with a pair, is no low at all. */
+export const LOW_EIGHT_RANKS: { name: string; example: string[] }[] = [
+  { name: 'Wheel', example: ['5c', '4d', '3h', '2s', 'Ac'] },
+  { name: 'Six low', example: ['6h', '4h', '3d', '2h', 'As'] },
+  { name: 'Seven low', example: ['7s', '6h', '4d', '3c', '2h'] },
+  { name: 'Eight low', example: ['8d', '4c', '3s', '2h', 'Ad'] },
+  { name: 'Eight low', example: ['8c', '7d', '6s', '5h', '4c'] },
 ];
 
 /** Deuce-to-seven, best first: the worst poker hand wins, so a pair, a straight or a flush is bad. */

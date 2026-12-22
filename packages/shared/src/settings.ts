@@ -32,9 +32,12 @@ export const DEFAULT_DENOMINATIONS = [
   { value: 1000, label: 'yellow', color: '#C9A227' },
 ];
 
+/** The most games a dealer's choice can offer: room for every game there is, with some to spare. */
+export const MAX_CHOICE_GAMES = 40;
+
 export const variantModeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('locked'), variantId: z.string().min(2).max(32) }),
-  z.object({ kind: z.literal('dealers-choice'), allowed: z.array(z.string().min(2).max(32)).min(1).max(16) }),
+  z.object({ kind: z.literal('dealers-choice'), allowed: z.array(z.string().min(2).max(32)).min(1).max(MAX_CHOICE_GAMES) }),
 ]);
 
 /** Which cards are wild; see engine/src/wild.ts. Jokers are only dealt when they are. */

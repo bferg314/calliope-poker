@@ -7,9 +7,10 @@ import {
 import { allowedVariants, eligibleSeats, gamesThatFit, seatBlock } from './fit.js';
 import { awardPots, buildPots } from './pots.js';
 import { getVariant, hasVariant } from './registry.js';
+import { liveResults, splitLines } from './outcome.js';
 import { summarizeHand } from './summary.js';
 import type {
-  Action, HandLogEntry, HandPlayer, HandState, LogKind, SeatIndex, TableConfig, TableEffect, TableEvent, TableState,
+  Action, HandLogEntry, HandPlayer, HandResult, HandState, LogKind, SeatIndex, TableConfig, TableEffect, TableEvent, TableState,
 } from './types.js';
 import type { VariantDefinition } from './variants/types.js';
 import { clone } from './util.js';
@@ -803,18 +804,30 @@ function settle(s: TableState, h: HandState, showdown: boolean, effects: TableEf
   const v = getVariant(h.variantId);
   const contenders = playersInHand(h);
   const ranks = new Map<SeatIndex, HandRank>();
+  const seconds = new Map<SeatIndex, HandRank>();
+  const isWild = wildTest(h.wild);
   if (showdown) {
     for (const p of contenders) {
       p.revealed = true;
-      ranks.set(p.seat, v.evaluate([...p.holeDown, ...p.holeUp], h.board, wildTest(h.wild)));
+      const hole = [...p.holeDown, ...p.holeUp];
+      ranks.set(p.seat, v.evaluate(hole, h.board, isWild));
+      const second = v.split?.evaluateSecond(hole, h.board, isWild);
+      if (second) seconds.set(p.seat, second);
     }
   } else {
     for (const p of contenders) ranks.set(p.seat, { category: 0, ranks: [], value: 0, label: '', cards: [] });
   }
   const pots = buildPots(h.players);
-  const awards = awardPots(pots, ranks, h.button, s.config.maxSeats);
+  // When everyone else folded, the last player takes it all and no low is looked for.
+  const split = showdown ? v.split : undefined;
+  const awards = awardPots(pots, ranks, h.button, s.config.maxSeats, split && { ranks: seconds, sides: split.sides, oddChip: split.oddChip });
   const winners = new Set<SeatIndex>();
-  for (const award of awards) {
+  const hands: Record<SeatIndex, HandRank> = showdown ? Object.fromEntries(ranks) : {};
+  const results: HandResult = {
+    showdown, pots: awards, hands, ...(split ? { seconds: Object.fromEntries(seconds) } : {}), net: {}, winners: [],
+  };
+  const read = liveResults(results, (seat) => nameOf(s, h, seat));
+  for (const [i, award] of awards.entries()) {
     for (const [seatKey, amt] of Object.entries(award.payouts)) {
       const seat = Number(seatKey);
       const st = s.seats[seat];
@@ -824,7 +837,11 @@ function settle(s: TableState, h: HandState, showdown: boolean, effects: TableEf
     }
     const names = award.winners.map((w) => nameOf(s, h, w));
     const label = showdown && award.winners[0] !== undefined ? ranks.get(award.winners[0])?.label : undefined;
-    const potName = awards.length > 1 ? (award === awards[0] ? 'the main pot' : 'a side pot') : 'the pot';
+    const potName = awards.length > 1 ? (i === 0 ? 'the main pot' : 'a side pot') : 'the pot';
+    if (award.sides) {
+      for (const line of splitLines(read[i]!, potName)) log(h, 'result', line.seat, line.text);
+      continue;
+    }
     if (names.length === 1) {
       log(h, 'result', award.winners[0]!, `${names[0]} wins ${potName} of ${award.amount}${label ? ` with ${labelInSentence(label)}` : ''}`);
     } else if (names.length > 1) {
@@ -832,14 +849,12 @@ function settle(s: TableState, h: HandState, showdown: boolean, effects: TableEf
     }
   }
   const net: Record<SeatIndex, number> = {};
-  const hands: Record<SeatIndex, HandRank> = {};
   for (const p of h.players) {
     if (!p) continue;
     const st = s.seats[p.seat];
     net[p.seat] = st && st.playerId === p.playerId ? st.stack - p.startStack : -p.committed;
-    if (showdown && ranks.has(p.seat)) hands[p.seat] = ranks.get(p.seat)!;
   }
-  h.results = { showdown, pots: awards, hands, net, winners: [...winners] };
+  h.results = { ...results, net, winners: [...winners] };
   h.stage = 'settled';
   h.round.actor = null;
   effects.push({ type: 'hand-settled', summary: summarizeHand(s) });

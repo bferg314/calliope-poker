@@ -444,7 +444,7 @@ export function Landing(): JSX.Element {
         </p>
       )}
       <p className="folio" style={{ textAlign: 'center' }}>
-        Fourteen games, from Hold'em to Badugi, or dealer's choice.
+        Sixteen games, from Hold'em to Badugi, or dealer's choice.
       </p>
     </div>
   );

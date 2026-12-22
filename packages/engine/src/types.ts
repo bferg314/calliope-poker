@@ -79,11 +79,34 @@ export interface BettingRound {
 
 export type HandStage = 'choosing' | 'betting' | 'discarding' | 'runout' | 'settled';
 
+/** A half of a split pot, by what wins it. */
+export type SideName = 'high' | 'low';
+
+/** One side of a split pot, as it was paid. */
+export interface SideAward {
+  /** `both`: the same players won both sides, and are paid once. */
+  side: SideName | 'both';
+  amount: number;
+  /** The best hands for this side, in the order odd chips are given. One may be paid nothing, if the side is too small to go round. */
+  winners: SeatIndex[];
+  /** Positive amounts only. */
+  payouts: Record<SeatIndex, number>;
+}
+
 export interface PotAward {
   amount: number;
   eligible: SeatIndex[];
+  /** Everyone this pot paid. In a split pot, the first side's winners come first. */
   winners: SeatIndex[];
+  /** What each of them was paid, both sides together. Positive amounts only. */
   payouts: Record<SeatIndex, number>;
+  /**
+   * How a split-pot game divided it; absent in every other game, and when
+   * everyone else folded. Two entries are an ordinary split. One `both` entry
+   * is a scoop, or a pot shared by players who tied both ways. One entry
+   * naming the first side means nobody's hand qualified for the second.
+   */
+  sides?: SideAward[];
 }
 
 export interface HandResult {
@@ -91,8 +114,11 @@ export interface HandResult {
   pots: PotAward[];
   /** Seat → hand rank for every revealed hand. */
   hands: Record<SeatIndex, HandRank>;
+  /** In a split-pot game, seat → the hand for the second side, for those that qualified. */
+  seconds?: Record<SeatIndex, HandRank>;
   /** Seat → chips won or lost this hand. */
   net: Record<SeatIndex, number>;
+  /** Everyone who was paid. A tie too small to reach a player does not make them a winner. */
   winners: SeatIndex[];
 }
 
@@ -205,6 +231,8 @@ export interface HandSummaryPlayer {
   startStack: number;
   endStack: number;
   handLabel: string | null;
+  /** In a split-pot game, the hand for the second side, if it qualified. */
+  secondLabel?: string;
 }
 
 /** The forced bets a hand was dealt at. Structurally the shared LevelStakes. */

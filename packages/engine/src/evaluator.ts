@@ -278,6 +278,45 @@ export function bestLow(cards: readonly Card[], isWild?: WildTest): HandRank {
   return { category, ranks: tb, value: LOW_TOP - encode(category, tb), label: lowLabel(category, tb), cards: [...picked.values()].flat() };
 }
 
+/**
+ * Whether a low from `bestLow` is good enough to win the low half of a hi-lo
+ * pot: five different ranks, none above an eight. Four good cards of a hand
+ * still being dealt are not a low yet.
+ */
+export function qualifiesEight(low: HandRank): boolean {
+  return low.category === 0 && low.ranks.length === 5 && low.ranks[0]! <= 8;
+}
+
+/** The best eight-or-better low from any number of cards (Stud Hi-Lo), or null when there is none. */
+export function bestLowEight(cards: readonly Card[], isWild?: WildTest): HandRank | null {
+  if (cards.length < 5) return null;
+  const low = bestLow(cards, isWild);
+  return qualifiesEight(low) ? low : null;
+}
+
+/**
+ * The best eight-or-better low by the Omaha rule: exactly two hole cards and
+ * three from the board, with any wild cards filled in inside each combination.
+ * Null when there is none, which is known at once unless the board has three
+ * different low ranks, wild cards counting as any.
+ */
+export function bestLowEightOmaha(hole: readonly Card[], board: readonly Card[], isWild?: WildTest): HandRank | null {
+  // A card over an eight can be in no qualifying low, so only the rest are tried.
+  const playable = (c: Card): boolean => !!isWild?.(c) || lowRankOf(c) <= 8;
+  const down = hole.filter(playable);
+  const shared = board.filter(playable);
+  const ranks = new Set(shared.map((c) => (isWild?.(c) ? c : lowRankOf(c))));
+  if (down.length < 2 || ranks.size < 3) return null;
+  let best: HandRank | null = null;
+  for (const h2 of combinations(down, 2)) {
+    for (const b3 of combinations(shared, 3)) {
+      const low = bestLow([...h2, ...b3], isWild);
+      if (qualifiesEight(low) && (!best || low.value > best.value)) best = low;
+    }
+  }
+  return best;
+}
+
 function lowLabel(category: HandCategory, ranks: readonly number[]): string {
   if (category !== 0) return handLabel(category, ranks.map((r) => (r === 1 ? 14 : r)));
   if (ranks.length === 5 && ranks[0] === 5) return 'Wheel, 5-4-3-2-A';

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listVariants } from '@calliope/engine';
 import { PRACTICE_LENGTHS, type PracticeChoice } from '@calliope/shared';
 import { RoomManager, type ManagerDeps, type RoomRuntime } from '../src/manager.js';
 import { elapsedPlayingMs, seatOf, type RoomRecord } from '../src/room.js';
@@ -41,7 +42,7 @@ describe('choosing a game and a length', () => {
     const dc = h.manager.get((await solo('ann', { game: 'dealers-choice', length: { kind: 'open' } })).json().code)!.record;
     expect(dc.name).toBe('Solo dealer\'s choice');
     expect(dc.settings.variantMode).toMatchObject({ kind: 'dealers-choice' });
-    expect(dc.settings.variantMode.kind === 'dealers-choice' && dc.settings.variantMode.allowed).toHaveLength(14);
+    expect(dc.settings.variantMode.kind === 'dealers-choice' && dc.settings.variantMode.allowed).toEqual(listVariants().map((v) => v.id));
     expect(dc.settings.end).toEqual({ kind: 'last-standing' });
   });
 

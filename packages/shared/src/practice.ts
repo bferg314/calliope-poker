@@ -68,9 +68,9 @@ export function practiceName(mode: PracticeMode, choice: PracticeChoice): string
   return `Solo ${getVariant(choice.game).name}`;
 }
 
-/** Every game this server deals, in the lobby's order, for a solo dealer's choice (which takes 16 at most). */
+/** Every game this server deals, in the lobby's order, for a solo dealer's choice. */
 function allGames(): string[] {
-  return listVariants().map((v) => v.id).slice(0, 16);
+  return listVariants().map((v) => v.id);
 }
 
 /**
