@@ -1,12 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  betInputFromView, gameFits, getVariant, labelInSentence, seatBlock, wildTest, type Action, type HandView, type Wild,
+  betInputFromView, gameFits, getVariant, labelInSentence, liveResults, seatBlock, splitSummary, summaryResults, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
 import { isPractice, MAX_HANDS_LIMIT, SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
 import { spotFrom } from '../betSizing.js';
-import { Board, Pot } from '../components/Board.js';
+import { Board, Pot, SharedCard } from '../components/Board.js';
 import { Card } from '../components/Card.js';
-import { readingOrder } from '../handOrder.js';
+import { shortLow, winningRows, winWords, type WinWord } from '../splitPot.js';
 import { useActiveDeck } from '../decks.js';
 import { SeatCard } from '../components/Seat.js';
 import { ActionBar } from '../components/ActionBar.js';
@@ -245,7 +245,13 @@ function dealOrder<T>(variantId: string | null | undefined, down: T[], up: T[]):
   return out;
 }
 
-function ownHandLabel(hand: HandView | null, seat: number | null): string | null {
+/** The player's hand in words, and in a hi-lo game the low it makes, when it makes one. */
+interface OwnLabel {
+  high: string;
+  low: string | null;
+}
+
+function ownHandLabel(hand: HandView | null, seat: number | null): OwnLabel | null {
   if (!hand || seat === null) return null;
   const p = hand.players[seat];
   if (!p || p.folded) return null;
@@ -254,7 +260,10 @@ function ownHandLabel(hand: HandView | null, seat: number | null): string | null
   // The game's own rules, so three-card hands rank as three-card hands. A game
   // that cannot rank yet (Omaha before the flop) throws, and shows nothing.
   try {
-    return getVariant(hand.variantId).evaluate(hole, hand.board, wildTest(hand.wild)).label;
+    const v = getVariant(hand.variantId);
+    const isWild = wildTest(hand.wild);
+    const low = v.split?.evaluateSecond(hole, hand.board, isWild);
+    return { high: v.evaluate(hole, hand.board, isWild).label, low: low ? shortLow(low) : null };
   } catch {
     return null;
   }
@@ -372,6 +381,14 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const winners = new Set(settled ? hand!.results!.winners : []);
   const winAmounts: Record<number, number> = {};
   if (settled) for (const pot of hand!.results!.pots) for (const [s, a] of Object.entries(pot.payouts)) winAmounts[Number(s)] = (winAmounts[Number(s)] ?? 0) + a;
+
+  const potsWon = useMemo(
+    () => (settled ? liveResults(hand!.results!, (s) => hand!.players[s]?.name ?? table.seats[s]?.name ?? '?') : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settled, hand?.number],
+  );
+  const words = winWords(potsWon);
+  const splitLine = splitSummary(potsWon);
 
   useDealFromDeck(screenRef, hand?.number ?? null);
   const flights = useChipFlights(screenRef, hand, winAmounts, room.settings.chips.denominations);
@@ -565,6 +582,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
           connected={member?.connected ?? true}
           isWinner={winners.has(idx)}
           winAmount={winAmounts[idx] ?? 0}
+          winWord={words[idx] ?? ''}
           handLabel={settled && hand!.results!.hands[idx] ? hand!.results!.hands[idx]!.label : null}
           denoms={denoms}
           cardWidth={seatCardW}
@@ -620,16 +638,16 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
             : null;
   const stripAlert = !!levelUp || room.phase === 'final-hand' || closingSoon || !!blocked;
 
+  const lastSplit = room.lastHand ? splitSummary(summaryResults(room.lastHand)) : null;
   const resultLine = settled
-    ? hand!.log.filter((l) => l.kind === 'result').map((l) => l.text).join(' · ')
+    ? splitLine ?? hand!.log.filter((l) => l.kind === 'result').map((l) => l.text).join(' · ')
     : null;
   // After a showdown, the cards that won the main pot are laid out in the middle
   // of the table. A pot nobody contested has no hand to show.
-  const mainWinner = settled && hand!.results!.showdown ? hand!.results!.pots[0]?.winners[0] : undefined;
   const winIsWild = wildTest(hand?.wild);
-  const winningHand = mainWinner !== undefined ? hand!.results!.hands[mainWinner]?.cards : undefined;
-  const winningCards = winningHand ? readingOrder(winningHand, winIsWild) : null;
-  const winningCardW = Math.max(seatCardW, Math.round(boardCardW * 0.5));
+  const rows = settled ? winningRows(hand!.results!, potsWon[0], winIsWild) : [];
+  // Two rows on a phone are drawn small, to clear the player's own seat.
+  const winningCardW = rows.length > 1 && !wide ? seatCardW : Math.max(seatCardW, Math.round(boardCardW * 0.5));
 
   return (
     <div className="table-screen" data-layout={layout} ref={screenRef}>
@@ -865,19 +883,23 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
               <div className="seats seats-left">{shoe.left.map(seatEl)}</div>
               <div className="middle">
                 <Pot hand={hand} denoms={denoms} />
+                <SharedCard hand={hand} slots={boardSlots} cardWidth={seatCardW + 4} />
                 <div className="stage">
                   {resultLine && (
                     // The result is the hand's last word, and a tap on it opens the whole hand.
-                    <button type="button" className={`result-review ${winningCards ? 'has-hand' : ''}`} onClick={reviewLastHand} disabled={!room.lastHand} title="Review this hand">
-                      {winningCards && (
+                    <button type="button" className={`result-review ${rows.length > 0 ? 'has-hand' : ''} ${rows.length > 1 ? 'two-hands' : ''}`} onClick={reviewLastHand} disabled={!room.lastHand} title="Review this hand">
+                      {rows.map((row) => (
+                        <Fragment key={row.side ?? 'all'}>
+                        {row.side && <span className="result-side" aria-hidden="true"><span className="smallcaps">{row.side}</span> · {row.names}</span>}
                         <span className="result-hand" aria-hidden="true">
-                          {winningCards.map((c) => (
+                          {row.cards.map((c) => (
                             <span key={c} className="up-slot">
                               <Card card={c} width={winningCardW} mode="tile" wild={!!winIsWild?.(c)} />
                             </span>
                           ))}
                         </span>
-                      )}
+                        </Fragment>
+                      ))}
                       <span className="result-line">{resultLine}</span>
                     </button>
                   )}
@@ -929,7 +951,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
               )}
             </div>
 
-            <OwnSeat room={room} socket={socket} layout={layout} maxCards={maxHoleCards(tableVariant?.id)} mySeat={mySeat} toAct={myTurn} winAmount={mySeat !== null ? winAmounts[mySeat] ?? 0 : 0} timerFraction={actorSeat === mySeat ? timerFraction : null} selectable={!!myDraw} selected={selected} onToggleCard={toggleCard} noteRef={setNoteSlot} />
+            <OwnSeat room={room} socket={socket} layout={layout} maxCards={maxHoleCards(tableVariant?.id)} mySeat={mySeat} toAct={myTurn} winAmount={mySeat !== null ? winAmounts[mySeat] ?? 0 : 0} winWord={mySeat !== null ? words[mySeat] ?? '' : ''} timerFraction={actorSeat === mySeat ? timerFraction : null} selectable={!!myDraw} selected={selected} onToggleCard={toggleCard} noteRef={setNoteSlot} />
 
             {mySeat !== null && (myDraw ? (
               <DrawBar
@@ -996,7 +1018,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                     <div className="label">last hand</div>
                     <button className="btn btn-quiet btn-small" onClick={reviewLastHand}>review</button>
                   </div>
-                  {room.lastHand.winners.map((w) => (
+                  {lastSplit ? <div className="log-line result">{lastSplit}</div> : room.lastHand.winners.map((w) => (
                     <div key={w.seat} className="log-line result">
                       {room.lastHand!.players.find((p) => p.seat === w.seat)?.name} won {fmt(w.amount)}{w.handLabel ? ` with ${labelInSentence(w.handLabel)}` : ''}
                     </div>
@@ -1016,7 +1038,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   );
 }
 
-function OwnSeat({ room, socket, layout, maxCards, mySeat, toAct, winAmount, timerFraction, selectable, selected, onToggleCard, noteRef }: {
+function OwnSeat({ room, socket, layout, maxCards, mySeat, toAct, winAmount, winWord, timerFraction, selectable, selected, onToggleCard, noteRef }: {
   room: RoomView;
   socket: RoomSocket;
   layout: TableLayout;
@@ -1025,6 +1047,8 @@ function OwnSeat({ room, socket, layout, maxCards, mySeat, toAct, winAmount, tim
   mySeat: number | null;
   toAct: boolean;
   winAmount: number;
+  /** In a split pot, what it was won with. */
+  winWord: WinWord;
   timerFraction: number | null;
   selectable: boolean;
   selected: string[];
@@ -1037,6 +1061,15 @@ function OwnSeat({ room, socket, layout, maxCards, mySeat, toAct, winAmount, tim
   const me = room.me;
   const art = useActiveDeck();
   const [seatRef, box] = useSize();
+  // Ranking a hand with wild cards in it both ways is slow, and the table draws
+  // several times a second, so it is worked out only when the cards change.
+  const mine = mySeat === null ? null : hand?.players[mySeat] ?? null;
+  const cardsKey = mine && !mine.folded ? [...mine.holeDown, '/', ...mine.holeUp, '/', ...hand!.board].join(' ') : '';
+  const liveLabel = useMemo(
+    () => ownHandLabel(hand, mySeat),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hand?.variantId, JSON.stringify(hand?.wild), cardsKey, mySeat],
+  );
   if (mySeat === null) {
     const open = table.seats.findIndex((s) => s === null);
     return (
@@ -1059,14 +1092,16 @@ function OwnSeat({ room, socket, layout, maxCards, mySeat, toAct, winAmount, tim
   const blind = !!p && hidesOwnUpCards(hand?.variantId);
   const isWild = wildTest(hand?.wild);
   const drewNote = p && p.drew > 0 ? `drew ${p.drew}` : null;
-  const label = hand?.stage === 'settled' && hand.results?.hands[mySeat] ? hand.results.hands[mySeat]!.label : ownHandLabel(hand, mySeat);
+  const shown = hand?.stage === 'settled' ? hand.results?.hands[mySeat] : undefined;
+  const shownLow = hand?.results?.seconds?.[mySeat];
+  const label: OwnLabel | null = shown ? { high: shown.label, low: shownLow ? shortLow(shownLow) : null } : liveLabel;
   const { cw, step, beside } = ownCardSize(layout, box.width, Math.max(maxCards, cards.length));
   const cardH = Math.round(cw * (art?.meta.geometry.aspect ?? 7 / 5));
   const status = p?.folded
     ? 'Folded'
     : seat.sittingOut && !p
       ? 'Sitting out'
-      : label ?? (blind && !p!.revealed ? 'Everyone sees your card but you' : seat.stack === 0 ? 'Out of chips' : '');
+      : label?.high ?? (blind && !p!.revealed ? 'Everyone sees your card but you' : seat.stack === 0 ? 'Out of chips' : '');
   return (
     <div
       ref={seatRef}
@@ -1089,11 +1124,11 @@ function OwnSeat({ room, socket, layout, maxCards, mySeat, toAct, winAmount, tim
         )}
         <div className="own-stack num">
           {fmt(seat.stack)}
-          {winAmount > 0 && <span className="win-delta"> +{fmt(winAmount)}</span>}
+          {winAmount > 0 && <span className="win-delta"> +{fmt(winAmount)}{winWord && ` ${winWord}`}</span>}
           {p && p.streetBet > 0 && <span className="micro bet"> · bet {fmt(p.streetBet)}</span>}
         </div>
-        <div className="hand-label">
-          {status}
+        <div className={`hand-label ${label?.low && status === label.high ? 'with-low' : ''}`}>
+          {label?.low && status === label.high ? <><span className="high">{status}</span><span className="low"> · {label.low}</span></> : status}
           {drewNote && <span className="micro"> · {drewNote}</span>}
         </div>
       </div>

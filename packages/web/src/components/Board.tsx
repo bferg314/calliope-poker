@@ -24,6 +24,21 @@ export function Board({ hand, slots, cardWidth }: { hand: HandView | null; slots
 }
 
 /**
+ * Stud with a full table can run out of cards, and its last one is then dealt
+ * once for everyone. There is no board to lay it on, so it lies by the pot.
+ */
+export function SharedCard({ hand, slots, cardWidth }: { hand: HandView | null; slots: number; cardWidth: number }): JSX.Element | null {
+  if (!hand || slots > 0 || hand.board.length === 0) return null;
+  const isWild = wildTest(hand.wild);
+  return (
+    <div className="shared-card">
+      <span className="smallcaps">shared</span>
+      {hand.board.map((c) => <Card key={c} card={c} width={cardWidth} mode="tile" wild={!!isWild?.(c)} title="Everyone's last card" />)}
+    </div>
+  );
+}
+
+/**
  * What is in the middle: a small caps label over a large number, side pots
  * under it. The chips already swept in lie beside the number until the pot is
  * pushed to whoever won it.

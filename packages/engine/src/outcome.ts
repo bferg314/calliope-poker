@@ -155,5 +155,11 @@ export function splitSummary(pots: readonly PotResult[]): string | null {
     return `${[...winners.values()][0]} scooped ${total.toLocaleString('en-US')}${pots.every((p) => p.missing) ? ', no low' : ''}`;
   }
   if (pots.length === 1) return splitPhrase(pots[0]!);
+  // No low in any of them: nothing was split, so it reads as who took what.
+  if (pots.every((p) => p.missing)) {
+    const took = new Map<SeatIndex, { name: string; amount: number }>();
+    for (const w of pots.flatMap((p) => p.shares.flatMap((s) => s.winners))) took.set(w.seat, { name: w.name, amount: (took.get(w.seat)?.amount ?? 0) + w.amount });
+    return `No low: ${[...took.values()].map((p, i) => `${p.name}${i === 0 ? ' won' : ''} ${p.amount.toLocaleString('en-US')}`).join(', ')}`;
+  }
   return pots.map((p, i) => `${i === 0 ? 'Main pot' : pots.length > 2 ? `Side pot ${i}` : 'Side pot'}: ${splitPhrase(p)}`).join('; ');
 }

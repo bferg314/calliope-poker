@@ -257,6 +257,13 @@ describe('Omaha Hi-Lo', () => {
     expect(line(t)).toBe(`Main pot: Ann won the high, Cid the low; Side pot: Ann scooped ${side!.amount}, no low`);
   });
 
+  it('says who took what when no pot had a low', () => {
+    const high = (seat: number, amount: number) => ({ side: 'high' as const, amount, winners: [seat], payouts: { [seat]: amount } });
+    const pot = (seat: number, amount: number) => ({ amount, eligible: [0, 1], winners: [seat], payouts: { [seat]: amount }, sides: [high(seat, amount)] });
+    const players = ['Ann', 'Bob'].map((name, seat) => ({ seat, name, handLabel: 'Flush, ace high' }));
+    expect(splitSummary(summaryResults({ pots: [pot(0, 60), pot(1, 40), pot(1, 1200)], players }))).toBe('No low: Ann won 60, Bob 1,240');
+  });
+
   it('ignores a folded low', () => {
     const t = omaha(['Ann', 'Bob', 'Cid'], ['Kc Kd Qh Js', 'Qc Qd Jh 9s', 'Ac 2d 8h 9h'], '3h 4s 7c Kh Td');
     for (let guard = 0; guard < 60 && t.state.hand!.stage === 'betting'; guard++) {

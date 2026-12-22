@@ -139,6 +139,16 @@ Finished rooms are dropped from memory and Redis six hours after they end. A
 socket still open gets the fatal error `no-room`, and the client falls back to
 `GET /api/rooms/:code/report`, which reads Postgres. Room codes are never reused.
 
+### Split pots
+
+`GET /api/rooms/:code/hands` items and the report's `biggestPot` carry an
+optional `split`, one line saying how a hi-lo hand came out ("Ann won the high,
+Bob the low"). It is absent for games with one winner, for hands everyone else
+folded, and for anything saved before it existed. In a hand's detail and in a
+snapshot, each pot has optional `sides` (`side` is `high`, `low` or `both`, with
+`amount`, `winners` and `payouts`); a single `high` side means nobody had a low.
+`results.seconds` and a player's `secondLabel` hold the low hands.
+
 ### Test mode
 
 With `CALLIOPE_TEST_MODE=1` (refused under `NODE_ENV=production` and on any

@@ -199,7 +199,7 @@ An opponent's seat, sized by its cell on a phone and 168px wide on the ellipse:
 └──────────────────┘
 ```
 
-The right-hand end of the stack line carries, in order of precedence: the win ("+1,240", while settling), the hand shown at showdown ("Two pair, kings"), this street's bet with its chips, or how many cards were drawn ("drew 3").
+The right-hand end of the stack line carries, in order of precedence: the win ("+1,240", while settling; in a hi-lo game "+60 high", "+60 low" or "+120 scoop", the word dropping where a narrow seat has no room for it), the hand shown at showdown ("Two pair, kings"), this street's bet with its chips, or how many cards were drawn ("drew 3").
 
 Face-down cards are a fan of backs, overlapped: how many, not what. Face-up cards (stud's up-cards, everything at a showdown) are index tiles (§3). When there are more than fit, as at a seven-card stud showdown, they overlap from the right, so every rank stays in view.
 
@@ -307,6 +307,8 @@ The coach's code is its own chunk, loaded only at trainer tables, and its sums r
 Board cards are dealt left to right into fixed slots (5 for community games; stud and draw show no board and the row collapses). Between hands the slots follow the game the table is set to, so they do not come and go. Pot is a small caps label above a large tabular number. Side pots are listed under the main pot as "SIDE 320 · 180" in `--t-small`. When betting is open, the current street's bets are shown at each seat and are not yet in the pot; at street end they slide in. The chips already in the pot lie beside the number as a small pile (§5), on its left, or over it where the middle is too narrow for both, and stay on the felt until the pot is pushed to the winner.
 
 The result of a hand ("Alice wins the pot of 1,240 with two pair, kings and threes") is printed on the stage under the pot while the hand settles, in display italic on a hairline-ruled slip, and clamped to six lines in a narrow stage. After a showdown the five cards that won the main pot sit just above it as index tiles, in the order a player reads the hand (the made part first, then the kickers, high to low, wild cards last), and the slip's rule turns `--gold`. They are sized from the board, never smaller than a seat's tiles, and overlap from the right when the stage is narrow. A pot nobody contested shows the line alone.
+
+In a hi-lo game, when different cards won the high and the low (two players, or one player's two hands), the main pot's winners are two rows, each headed in `--t-micro` by its half and who won it ("high · Ann"). Off the wide layout the slip is then left out, since the headings say it, and kept for screen readers; the tiles are drawn small so both rows clear the player's own seat. The same five cards winning both halves, or no low at all, is one row and the slip. A low is read high to low with its ace last.
 
 ### 4.4 Your own seat
 
@@ -417,7 +419,7 @@ The QR is drawn as our own SVG from the module matrix, on a card-stock plate wit
 
 ### Session report
 
-A single printed sheet, scrollable. The date ("17 September") over the table's name. Winner at `--t-display`. A ledger table: name, buy-ins, re-buys, final stack, net. Then "Biggest pot", "Most hands won", "Luckiest draw" as three short cards. A footer folio: hands played, duration, variants played.
+A single printed sheet, scrollable. The date ("17 September") over the table's name. Winner at `--t-display`. A ledger table: name, buy-ins, re-buys, final stack, net. Then "Biggest pot, side pots included", "Most hands won", "Luckiest draw" as three short cards. A footer folio: hands played, duration, variants played.
 
 When the host priced a buy-in, the sheet settles up in real money as well as chips. The viewer's own payout — what the bank counts back for their chips — is printed between the winner and the ledger, ruled above and below. In the ledger, cash is set in `--t-micro` under the chip figure it came from, never in a column of its own: the in, out and net columns each carry their own amount, and a closing "the bank" row totals what was taken and what is owed. Payouts are worked out in cents and the odd cent goes to the largest fraction, so the column adds up to what came in the door. A night played for nothing prints no money at all.
 

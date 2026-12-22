@@ -10,6 +10,7 @@ import { useConfirm } from './Modal.js';
 const FIRST_SHOWN = 20;
 
 function winnersLine(h: HandListItem): string {
+  if (h.split) return h.split;
   if (h.winners.length === 0) return 'nobody won';
   const label = h.showdown && h.winners[0]!.handLabel ? ` with ${labelInSentence(h.winners[0]!.handLabel)}` : '';
   if (h.winners.length === 1) return `${h.winners[0]!.name} won ${fmt(h.winners[0]!.amount)}${label}`;

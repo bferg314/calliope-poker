@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { labelInSentence } from '@calliope/engine';
+import { labelInSentence, nameList } from '@calliope/engine';
 import { priceNight, type NightReport, type RoomView } from '@calliope/shared';
 import { TopBar } from '../components/TopBar.js';
 import { HandHistory } from '../components/HandHistory.js';
@@ -111,11 +111,10 @@ export function ReportSheet({ report, youId }: { report: NightReport; youId: str
       <div className="report-cards">
         {report.biggestPot && (
           <div className="report-card">
-            <div className="label">biggest pot</div>
+            <div className="label">biggest pot, side pots included</div>
             <div className="big num">{fmt(report.biggestPot.amount)}</div>
             <div className="micro">
-              hand #{report.biggestPot.handNumber}, {report.biggestPot.winners.join(' and ')}
-              {report.biggestPot.handLabel ? `, ${labelInSentence(report.biggestPot.handLabel)}` : ''}
+              hand #{report.biggestPot.handNumber}, {report.biggestPot.split ?? `${nameList(report.biggestPot.winners)}${report.biggestPot.handLabel ? `, ${labelInSentence(report.biggestPot.handLabel)}` : ''}`}
             </div>
           </div>
         )}

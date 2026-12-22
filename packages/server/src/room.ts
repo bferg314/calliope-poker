@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { createTable, type HandSummary, type TableConfig, type TableState } from '@calliope/engine';
+import { createTable, splitSummary, summaryResults, type HandSummary, type TableConfig, type TableState } from '@calliope/engine';
 import {
   baseStakesOf, chipUnitOf, DEFAULT_ROOM_SETTINGS, ladderOptsOf, priceNight, roomSettingsSchema,
   ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, stakesForLevel,
@@ -191,6 +191,12 @@ export function seatOf(r: RoomRecord, playerId: string): number {
   return r.table.seats.findIndex((s) => s !== null && s.playerId === playerId);
 }
 
+/** How a hand's split pots came out, in words, for a hand that had any. */
+export function splitWords(h: HandSummary): { split?: string } {
+  const split = splitSummary(summaryResults(h));
+  return split ? { split } : {};
+}
+
 export function buildReport(r: RoomRecord, endedAt: number): NightReport {
   const players: ReportPlayer[] = [];
   const perPlayer = new Map<string, { played: number; won: number; sdSeen: number; sdWon: number; vpip: number; biggest: number }>();
@@ -206,6 +212,7 @@ export function buildReport(r: RoomRecord, endedAt: number): NightReport {
         handNumber: h.number,
         winners: h.winners.map((w) => h.players.find((p) => p.seat === w.seat)?.name ?? '?'),
         handLabel: h.winners[0]?.handLabel ?? null,
+        ...splitWords(h),
       };
     }
     for (const p of h.players) {
