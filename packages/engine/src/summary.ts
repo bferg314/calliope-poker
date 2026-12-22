@@ -36,7 +36,7 @@ export function summarizeHand(s: TableState): HandSummary {
       ...(r.seconds?.[p.seat] ? { secondLabel: r.seconds[p.seat]!.label } : {}),
     });
   }
-  const stakes: HandStakes = {
+  const stakes: HandStakes = h.stakes ?? {
     blinds: { ...s.config.blinds },
     ante: s.config.ante,
     bringIn: s.config.bringIn,

@@ -1,5 +1,5 @@
 import { getVariant, hasVariant } from './registry.js';
-import type { SeatIndex, TableConfig } from './types.js';
+import type { SeatIndex, TableConfig, VariantMode } from './types.js';
 
 /**
  * Which games fit the players at the table. One rule, used wherever a game is
@@ -22,9 +22,15 @@ export function eligibleSeats(t: Pick<FitTable, 'seats'>): SeatIndex[] {
   return out;
 }
 
+/** Every game a table can deal, once each, in its own order. */
+export function variantIdsOf(m: VariantMode): string[] {
+  if (m.kind === 'locked') return [m.variantId];
+  if (m.kind === 'dealers-choice') return m.allowed;
+  return [...new Set(m.games.map((g) => g.variantId))];
+}
+
 export function allowedVariants(t: Pick<FitTable, 'config'>): string[] {
-  const m = t.config.variantMode;
-  return m.kind === 'locked' ? [m.variantId] : m.allowed;
+  return variantIdsOf(t.config.variantMode);
 }
 
 /** Whether a game can be dealt to this many players. */
@@ -52,6 +58,12 @@ export interface SeatBlock {
 
 const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const count = (n: number): string => COUNTS[n] ?? String(n);
+
+/** Why a rotation passes over a game, in a sentence without its full stop. */
+export function skipNote(variantId: string): string {
+  const v = getVariant(variantId);
+  return `${v.name} is skipped: it seats ${count(v.players.max)} at most`;
+}
 
 /**
  * Why the next hand cannot be dealt, when there are more players than any of

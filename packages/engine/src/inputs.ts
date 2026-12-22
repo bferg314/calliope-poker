@@ -1,5 +1,6 @@
 import { legalActions } from './betting.js';
-import { gamesThatFit } from './fit.js';
+import { allowedVariants, gamesThatFit } from './fit.js';
+import { nextRotationTurn } from './rotation.js';
 import { getVariant } from './registry.js';
 import type { LegalActions, SeatIndex, TableState } from './types.js';
 import { viewFor, type TableView } from './view.js';
@@ -90,8 +91,9 @@ export function drawInput(state: TableState, seat: SeatIndex): DrawInput | null 
 export function chooseInputFromView(table: TableView, seat: SeatIndex, allowed?: readonly string[]): ChooseInput | null {
   const h = table.hand;
   if (!h || h.stage !== 'choosing' || h.chooser !== seat) return null;
-  const mode = table.config.variantMode;
-  const list = allowed ?? (mode.kind === 'dealers-choice' ? mode.allowed : [mode.variantId]);
+  // The host may put the table on a rotation while a dealer is choosing: its next game is all there is to pick.
+  const turn = nextRotationTurn(table, h.players.filter(Boolean).length);
+  const list = turn ? [turn.games[turn.at]!.variantId] : allowed ?? allowedVariants(table);
   return { kind: 'choose', seat, table, allowed: gamesThatFit(list, h.players.filter(Boolean).length) };
 }
 

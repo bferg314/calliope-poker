@@ -4,13 +4,14 @@ import { bestHand, bestLow, evaluateCards, type HandRank, labelInSentence } from
 import {
   bettingLabel, legalActions, minBet, playersInHand, playersWhoCanAct, resolveBetting,
 } from './betting.js';
-import { allowedVariants, eligibleSeats, gamesThatFit, seatBlock } from './fit.js';
+import { allowedVariants, eligibleSeats, gamesThatFit, seatBlock, skipNote, variantIdsOf } from './fit.js';
+import { cursorAfter, moveCursor, nextRotationTurn } from './rotation.js';
 import { awardPots, buildPots } from './pots.js';
 import { getVariant, hasVariant } from './registry.js';
 import { liveResults, splitLines } from './outcome.js';
 import { summarizeHand } from './summary.js';
 import type {
-  Action, HandLogEntry, HandPlayer, HandResult, HandState, LogKind, SeatIndex, TableConfig, TableEffect, TableEvent, TableState,
+  Action, HandLogEntry, HandPlayer, HandResult, HandState, LogKind, RotationTurn, SeatIndex, TableConfig, TableEffect, TableEvent, TableState,
 } from './types.js';
 import type { VariantDefinition } from './variants/types.js';
 import { clone } from './util.js';
@@ -207,9 +208,14 @@ function setConfig(s: TableState, patch: Partial<TableConfig>): void {
     throw new EngineError('bad-config', 'The number of seats cannot change once the table exists');
   }
   const next: TableConfig = { ...s.config, ...patch };
-  const ids = next.variantMode.kind === 'locked' ? [next.variantMode.variantId] : next.variantMode.allowed;
+  const ids = variantIdsOf(next.variantMode);
   if (ids.length === 0) throw new EngineError('bad-config', 'Choose at least one game');
   for (const id of ids) if (!hasVariant(id)) throw new EngineError('bad-config', `Unknown game ${id}`);
+  if (next.variantMode.kind === 'rotation') {
+    const { every, games } = next.variantMode;
+    if (every !== 'orbit' && (!Number.isInteger(every) || every < 1)) throw new EngineError('bad-config', 'A game must last at least one hand');
+    if (games.some((g) => !['no-limit', 'pot-limit', 'fixed-limit'].includes(g.betting))) throw new EngineError('bad-config', 'Each game needs its betting');
+  }
   for (const [k, v] of Object.entries({
     small: next.blinds.small, big: next.blinds.big, ante: next.ante, bringIn: next.bringIn,
     flSmall: next.fixedLimit.small, flBig: next.fixedLimit.big, actionSeconds: next.actionSeconds,
@@ -218,6 +224,11 @@ function setConfig(s: TableState, patch: Partial<TableConfig>): void {
   }
   if (next.blinds.big <= 0 || next.fixedLimit.small <= 0) throw new EngineError('bad-config', 'Bets must be positive');
   if (next.wild !== undefined && !isWildSpec(next.wild)) throw new EngineError('bad-config', 'Those are not wild cards Calliope knows');
+  // Between hands the cursor moves over to the new list here. A hand in
+  // progress keeps the list it was dealt from, and settling it does the same.
+  const from = s.config.variantMode;
+  if (from.kind === 'rotation' && s.rotation) s.rotation = moveCursor(s.rotation, from.games, next.variantMode);
+  else if (next.variantMode.kind !== 'rotation') s.rotation = null;
   s.config = next;
 }
 
@@ -271,7 +282,9 @@ function startHand(s: TableState, deck: string[], variantId: string | undefined,
   s.hand = hand;
 
   const mode = s.config.variantMode;
-  if (variantId) {
+  if (mode.kind === 'rotation') {
+    dealRotation(s, variantId, effects);
+  } else if (variantId) {
     if (!allowedVariants(s).includes(variantId)) throw new EngineError('bad-variant', 'That game is not allowed at this table');
     deal(s, variantId, s.config.wild, effects);
   } else if (mode.kind === 'locked') {
@@ -283,13 +296,24 @@ function startHand(s: TableState, deck: string[], variantId: string | undefined,
   }
 }
 
+/** Deal the rotation's next game. Its turn is kept with the hand; the cursor waits for the hand to settle. */
+function dealRotation(s: TableState, variantId: string | undefined, effects: TableEffect[]): void {
+  const turn = nextRotationTurn(s, s.hand!.players.filter(Boolean).length);
+  if (!turn) throw new EngineError('too-many-players', 'No game of the rotation seats everyone');
+  const id = turn.games[turn.at]!.variantId;
+  if (variantId !== undefined && variantId !== id) throw new EngineError('bad-variant', 'That is not the next game of the rotation');
+  deal(s, id, s.config.wild, effects, turn);
+}
+
 function chooseVariant(s: TableState, seat: SeatIndex, variantId: string, wild: Wild | undefined, effects: TableEffect[]): void {
   const h = s.hand;
   if (!h || h.stage !== 'choosing') throw new EngineError('not-choosing', 'No game to choose right now');
   if (h.chooser !== seat) throw new EngineError('not-your-turn', 'It is not your choice');
   if (!allowedVariants(s).includes(variantId)) throw new EngineError('bad-variant', 'That game is not allowed at this table');
   if (wild !== undefined && !isWildSpec(wild)) throw new EngineError('bad-wild', 'Those are not wild cards Calliope knows');
-  deal(s, variantId, wild ?? NO_WILD, effects);
+  // The host put the table on a rotation while they were choosing.
+  if (s.config.variantMode.kind === 'rotation') dealRotation(s, variantId, effects);
+  else deal(s, variantId, wild ?? NO_WILD, effects);
 }
 
 /**
@@ -299,6 +323,10 @@ function chooseVariant(s: TableState, seat: SeatIndex, variantId: string, wild: 
  */
 function autoChoose(s: TableState, effects: TableEffect[]): void {
   const fits = gamesThatFit(allowedVariants(s), s.hand!.players.filter(Boolean).length);
+  if (fits.length > 0 && s.config.variantMode.kind === 'rotation') {
+    dealRotation(s, undefined, effects);
+    return;
+  }
   const id = s.lastVariantId && fits.includes(s.lastVariantId) ? s.lastVariantId : fits[0];
   if (id === undefined) {
     s.hand = null;
@@ -318,7 +346,7 @@ function postStreetBet(s: TableState, h: HandState, seat: SeatIndex, amount: num
   return a;
 }
 
-function deal(s: TableState, variantId: string, wild: Wild | undefined, effects: TableEffect[]): void {
+function deal(s: TableState, variantId: string, wild: Wild | undefined, effects: TableEffect[], turn?: RotationTurn): void {
   const h = s.hand!;
   const v = getVariant(variantId);
   const cfg = s.config;
@@ -327,10 +355,12 @@ function deal(s: TableState, variantId: string, wild: Wild | undefined, effects:
   if (players.length < v.players.min) throw new EngineError('not-enough-players', `${v.name} needs at least ${v.players.min}`);
 
   h.variantId = variantId;
-  h.betting = resolveBetting(cfg, v);
+  h.betting = turn ? turn.games[turn.at]!.betting : resolveBetting(cfg, v);
+  if (turn) h.rotation = turn;
   h.stage = 'betting';
   h.chooser = null;
   s.lastVariantId = variantId;
+  for (const id of turn?.skipped ?? []) log(h, 'info', null, skipNote(id));
   log(h, 'info', null, `Hand #${h.number}: ${v.name}, ${bettingLabel(h.betting)}`);
   // Jokers are shuffled in every time, and only stay when they are wild. Taking
   // them out of a shuffled deck leaves the rest of it as random as it was.
@@ -339,7 +369,9 @@ function deal(s: TableState, variantId: string, wild: Wild | undefined, effects:
   const wilds = wildLabel(h.wild);
   if (wilds) log(h, 'info', null, cap(wilds));
 
-  const ante = v.forcedBets === 'antes-bringin' ? Math.max(cfg.ante, 0) : cfg.ante;
+  // A rotation charges the table's ante in its stud games only.
+  const ante = turn && v.forcedBets !== 'antes-bringin' ? 0 : Math.max(cfg.ante, 0);
+  h.stakes = { blinds: { ...cfg.blinds }, ante, bringIn: cfg.bringIn, fixedLimit: { ...cfg.fixedLimit } };
   if (ante > 0) {
     for (const p of players) {
       const st = s.seats[p.seat]!;
@@ -857,6 +889,7 @@ function settle(s: TableState, h: HandState, showdown: boolean, effects: TableEf
   h.results = { ...results, net, winners: [...winners] };
   h.stage = 'settled';
   h.round.actor = null;
+  s.rotation = h.rotation ? moveCursor(cursorAfter(h.rotation), h.rotation.games, s.config.variantMode) : s.rotation ?? null;
   effects.push({ type: 'hand-settled', summary: summarizeHand(s) });
 }
 
