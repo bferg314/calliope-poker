@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { seatBlock } from '@calliope/engine';
 import { BOT_PERSONALITIES, sharpFitsTable, type RoomView } from '@calliope/shared';
 import { FillBots } from '../components/FillBots.js';
 import { GameStrip } from '../components/GameStrip.js';
@@ -24,6 +25,7 @@ export function Lobby({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const seated = room.table.seats.filter(Boolean).length;
   const openSeats = room.table.seats.length - seated;
   const withChips = room.table.seats.filter((s) => s && s.stack > 0).length;
+  const block = seatBlock(room.table);
   // From the saved settings, which are what the server checks.
   const sharpFits = sharpFitsTable(room.settings);
 
@@ -51,6 +53,8 @@ export function Lobby({ room, socket }: { room: RoomView; socket: RoomSocket }):
                 <span className="micro">Save the settings first, from the bar below.</span>
               ) : withChips < 2 ? (
                 <span className="micro">Two players with chips are needed.</span>
+              ) : block ? (
+                <span className="micro">{block.message} before a hand can be dealt.</span>
               ) : null}
             </div>
           )}

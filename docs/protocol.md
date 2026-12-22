@@ -196,6 +196,10 @@ The night is measured in **playing time**, not wall time, so a pause does not bu
 
 A Redis record written with a `hands` end does not parse under a build from before it. Roll back only with no hand-capped night live, or end those nights first.
 
+### More players than the game seats
+
+A hand is dealt only when at least one of the table's games seats everyone who would be dealt in (`seatBlock` and `gamesThatFit` in `packages/engine/src/fit.ts`, the one rule for the automatic deal, `deal`, the dealer's picker, the bots' choice and the choice made on a timeout). When none does, the room stays `playing` with no hand and no timer; nothing is counted, the stakes don't move and the last hand is not called. The client works out the same answer from the snapshot and says why ("Five-card Draw seats six; two players need to sit out"). Anything that changes who is dealt in, or the games, starts the deal again. `deal` is refused meanwhile with `too-many-players`. A dealer's choice whose list changes while the dealer is choosing, leaving nothing that fits, is called off as if it had never started.
+
 ### Levels
 
 `level` reports the stakes in play (`stakes`), what comes next (`next`, `null` at the top of the ladder), and how much is left before the change as either `msUntilNext` / `nextAt` (time cadence) or `handsUntilNext` (hands cadence). `rising` is false when the schedule is off and `frozen` is true while paused.

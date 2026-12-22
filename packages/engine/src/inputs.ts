@@ -1,4 +1,5 @@
 import { legalActions } from './betting.js';
+import { gamesThatFit } from './fit.js';
 import { getVariant } from './registry.js';
 import type { LegalActions, SeatIndex, TableState } from './types.js';
 import { viewFor, type TableView } from './view.js';
@@ -40,7 +41,7 @@ export interface ChooseInput {
   kind: 'choose';
   seat: SeatIndex;
   table: TableView;
-  /** The games the dealer may pick from. */
+  /** The games the dealer may pick from: the table's, less any that cannot seat everyone dealt in. */
   allowed: string[];
 }
 
@@ -83,14 +84,15 @@ export function drawInput(state: TableState, seat: SeatIndex): DrawInput | null 
 
 /**
  * The dealer's choice in front of `seat`, or null if it is not that seat's
- * choice. `allowed` defaults to the table's list.
+ * choice. `allowed` defaults to the table's list; either way, games that
+ * cannot seat everyone dealt in are left out.
  */
 export function chooseInputFromView(table: TableView, seat: SeatIndex, allowed?: readonly string[]): ChooseInput | null {
   const h = table.hand;
   if (!h || h.stage !== 'choosing' || h.chooser !== seat) return null;
   const mode = table.config.variantMode;
   const list = allowed ?? (mode.kind === 'dealers-choice' ? mode.allowed : [mode.variantId]);
-  return { kind: 'choose', seat, table, allowed: [...list] };
+  return { kind: 'choose', seat, table, allowed: gamesThatFit(list, h.players.filter(Boolean).length) };
 }
 
 export function chooseInput(state: TableState, seat: SeatIndex, allowed?: readonly string[]): ChooseInput | null {

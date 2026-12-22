@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  betInputFromView, getVariant, labelInSentence, wildTest, type Action, type HandView, type Wild,
+  betInputFromView, gameFits, getVariant, labelInSentence, seatBlock, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
 import { isPractice, MAX_HANDS_LIMIT, SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
 import { spotFrom } from '../betSizing.js';
@@ -582,7 +582,13 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const canRebuyNow = !!me?.canRebuy && mySeat !== null && table.seats[mySeat]?.stack === 0 && !legal;
   // A practice table deals only while its owner is in (the server holds the next hand).
   const ownerWaitedOn = practice && mySeat !== null && (!!table.seats[mySeat]?.sittingOut || table.seats[mySeat]?.stack === 0);
-  const canDeal = isHost && room.phase === 'playing' && !hand && !room.settings.autoDeal && seatedWithChips >= 2;
+  // More players than any of the table's games seats: nothing is dealt until that changes.
+  const blocked = room.phase === 'playing' && !hand ? seatBlock(table) : null;
+  const canDeal = isHost && room.phase === 'playing' && !hand && !room.settings.autoDeal && seatedWithChips >= 2 && !blocked;
+  // Bots do not sit out on their own, so the host can send the last ones seated away.
+  const spareBots = blocked && isHost
+    ? table.seats.filter((st) => st && st.kind === 'bot' && st.stack > 0 && !st.sittingOut).slice(-blocked.over).map((st) => st!.playerId)
+    : [];
   // A public table the server will close soon says so, well before it happens.
   const closesIn = room.serverLimit ? room.serverLimit.expiresAt - now : null;
   const closingSoon = closesIn !== null && closesIn <= SERVER_LIMIT_WARNING_MINUTES * 60_000;
@@ -604,13 +610,15 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
           : room.phase === 'playing' && !hand
             ? seatedWithChips < 2
               ? 'waiting for a second player'
+              : blocked
+                ? 'too many players for the game'
               : ownerWaitedOn
                 ? table.seats[mySeat!]?.sittingOut ? 'dealing waits until you sit back in' : 'dealing waits for your re-buy'
               : room.settings.autoDeal
                 ? 'shuffling'
                 : isHost ? 'deal when you are ready' : 'waiting for the host to deal'
             : null;
-  const stripAlert = !!levelUp || room.phase === 'final-hand' || closingSoon;
+  const stripAlert = !!levelUp || room.phase === 'final-hand' || closingSoon || !!blocked;
 
   const resultLine = settled
     ? hand!.log.filter((l) => l.kind === 'result').map((l) => l.text).join(' · ')
@@ -873,6 +881,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                       <span className="result-line">{resultLine}</span>
                     </button>
                   )}
+                  {blocked && <p className="result-line seat-block" role="status">{blocked.message}.</p>}
                   {turnPop && !lastHandPop && <TurnPop hint={turnHint} />}
                 </div>
               </div>
@@ -898,7 +907,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                     {(room.settings.variantMode.kind === 'dealers-choice' ? room.settings.variantMode.allowed : []).map((id) => {
                       const v = room.variants.find((x) => x.id === id);
                       const seated = hand.players.filter(Boolean).length;
-                      const tooMany = !!v && seated > v.players.max;
+                      const tooMany = !!v && !gameFits(id, seated);
                       return (
                         <button
                           key={id}
@@ -944,6 +953,11 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                 primary={
                   canRebuyNow
                     ? { label: `Re-buy ${fmt(chips.buyInChips)} chips`, onClick: () => void rebuy() }
+                    : spareBots.length > 0
+                      ? {
+                        label: spareBots.length === 1 ? 'Send a bot away' : `Send ${spareBots.length} bots away`,
+                        onClick: () => { for (const playerId of spareBots) socket.send({ type: 'host', command: { kind: 'remove-player', playerId } }); },
+                      }
                     : canDeal
                       ? { label: 'Deal the next hand', onClick: () => socket.send({ type: 'host', command: { kind: 'deal' } }) }
                       : null

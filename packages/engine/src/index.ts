@@ -7,6 +7,7 @@ export * from './evaluator.js';
 export * from './wild.js';
 export * from './betting.js';
 export * from './pots.js';
+export * from './fit.js';
 export * from './registry.js';
 export * from './table.js';
 export * from './summary.js';

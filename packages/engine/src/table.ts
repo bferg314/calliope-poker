@@ -4,6 +4,7 @@ import { bestHand, bestLow, evaluateCards, type HandRank, labelInSentence } from
 import {
   bettingLabel, legalActions, minBet, playersInHand, playersWhoCanAct, resolveBetting,
 } from './betting.js';
+import { allowedVariants, eligibleSeats, gamesThatFit, seatBlock } from './fit.js';
 import { awardPots, buildPots } from './pots.js';
 import { getVariant, hasVariant } from './registry.js';
 import { summarizeHand } from './summary.js';
@@ -86,14 +87,6 @@ function isHandActive(s: TableState): boolean {
   return s.hand !== null && s.hand.stage !== 'settled';
 }
 
-export function eligibleSeats(s: TableState): SeatIndex[] {
-  const out: SeatIndex[] = [];
-  s.seats.forEach((seat, i) => {
-    if (seat && !seat.sittingOut && seat.stack > 0) out.push(i);
-  });
-  return out;
-}
-
 /** First seat strictly after `from` (clockwise, wrapping) that satisfies `pred`, or -1. */
 function nextSeat(s: TableState, from: SeatIndex, pred: (i: SeatIndex) => boolean): SeatIndex {
   const n = s.config.maxSeats;
@@ -127,11 +120,6 @@ function log(h: HandState, kind: LogKind, seat: SeatIndex | null, text: string, 
 
 function nameOf(s: TableState, h: HandState, seat: SeatIndex): string {
   return h.players[seat]?.name ?? s.seats[seat]?.name ?? `Seat ${seat + 1}`;
-}
-
-function allowedVariants(s: TableState): string[] {
-  const m = s.config.variantMode;
-  return m.kind === 'locked' ? [m.variantId] : m.allowed;
 }
 
 // ---------- seating ----------
@@ -239,6 +227,8 @@ function startHand(s: TableState, deck: string[], variantId: string | undefined,
   if (!isFullDeck(deck)) throw new EngineError('bad-deck', 'A full shuffled deck is required');
   const eligible = eligibleSeats(s);
   if (eligible.length < 2) throw new EngineError('not-enough-players', 'At least two players with chips are needed');
+  const block = seatBlock(s);
+  if (block) throw new EngineError('too-many-players', block.message);
 
   let button: SeatIndex;
   if (s.button === -1 || !s.seats[s.button]) {
@@ -301,9 +291,19 @@ function chooseVariant(s: TableState, seat: SeatIndex, variantId: string, wild: 
   deal(s, variantId, wild ?? NO_WILD, effects);
 }
 
+/**
+ * Pick for a dealer who has not: the last game dealt if the table can seat it,
+ * else the first that fits. If none does (the list changed while they were
+ * choosing), the hand is called off, and the table waits for one that will.
+ */
 function autoChoose(s: TableState, effects: TableEffect[]): void {
-  const allowed = allowedVariants(s);
-  const id = s.lastVariantId && allowed.includes(s.lastVariantId) ? s.lastVariantId : allowed[0]!;
+  const fits = gamesThatFit(allowedVariants(s), s.hand!.players.filter(Boolean).length);
+  const id = s.lastVariantId && fits.includes(s.lastVariantId) ? s.lastVariantId : fits[0];
+  if (id === undefined) {
+    s.hand = null;
+    s.handNumber--;
+    return;
+  }
   deal(s, id, s.config.wild, effects);
 }
 
