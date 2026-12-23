@@ -49,10 +49,18 @@ export function nextRotationTurn(t: Omit<RotationTable, 'hand'>, players = eligi
   return { games: mode.games, at: found.at, left: run?.left ?? hands, of: run?.of ?? hands, skipped: found.skipped };
 }
 
-/** Where the cursor stands once a hand of this turn has settled. */
-export function cursorAfter(turn: RotationTurn): RotationCursor {
-  if (turn.left > 1) return { at: turn.at, run: { left: turn.left - 1, of: turn.of } };
-  return { at: (turn.at + 1) % turn.games.length, run: null };
+/**
+ * Where the cursor stands once a hand of this turn has settled, on the list as
+ * it is by then. A game that is done is followed by whatever comes after it on
+ * that list, wherever the list now has it. Null when the table has left its
+ * rotation.
+ */
+export function cursorAfter(turn: RotationTurn, mode: VariantMode): RotationCursor | null {
+  if (mode.kind !== 'rotation') return null;
+  if (turn.left > 1) return moveCursor({ at: turn.at, run: { left: turn.left - 1, of: turn.of } }, turn.games, mode);
+  const at = placeOf(turn.games[turn.at]!, turn.at, mode.games);
+  if (at !== -1) return { at: (at + 1) % mode.games.length, run: null };
+  return moveCursor({ at: (turn.at + 1) % turn.games.length, run: null }, turn.games, mode);
 }
 
 /**
@@ -71,16 +79,10 @@ export function moveCursor(cursor: RotationCursor, from: readonly RotationGame[]
   return { at: 0, run: null };
 }
 
-/** Where a game is on a list: at the same betting if it can be, and at the same place if it can be. */
+/** Where a game is on a list, at the same place if it can be, or -1. The same variant at other betting is another game. */
 function placeOf(game: RotationGame, near: number, games: readonly RotationGame[]): number {
-  const same = (g: RotationGame | undefined): boolean => g?.variantId === game.variantId;
-  const exact = (g: RotationGame | undefined): boolean => same(g) && g!.betting === game.betting;
-  for (const match of [exact, same]) {
-    if (match(games[near])) return near;
-    const i = games.findIndex(match);
-    if (i !== -1) return i;
-  }
-  return -1;
+  const same = (g: RotationGame | undefined): boolean => g?.variantId === game.variantId && g.betting === game.betting;
+  return same(games[near]) ? near : games.findIndex(same);
 }
 
 /** Who the next hand would be dealt to. A player all in on this one still counts: they may well win it. */
@@ -114,7 +116,7 @@ export function rotationStatus(t: RotationTable): RotationStatus | null {
   const last: RotationTurn = { ...turn, left: 1 };
   // A game taken off the list mid-hand has only this hand left.
   const stays = placeOf(turn.games[turn.at]!, turn.at, mode.games) !== -1;
-  const after = moveCursor(cursorAfter(last), turn.games, mode)!;
+  const after = cursorAfter(last, mode)!;
   const found = firstThatFits(mode.games, after.at, playersNext(t));
   return {
     game: turn.games[turn.at]!,

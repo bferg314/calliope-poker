@@ -177,6 +177,43 @@ describe('changing the settings of a rotation', () => {
     expect(play(t, 1)).toEqual(['stud7']);
   });
 
+  it("goes on from the game's place in the new list when the list is reordered on its last hand", () => {
+    const t = tableWith(NAMES.slice(0, 2), 5000, on([g('holdem'), g('omaha8'), g('razz')], 2));
+    play(t, 1);
+    start(t); // the last hand of hold'em
+    t.apply({ type: 'set-config', config: on([g('omaha8'), g('holdem'), g('razz')], 2) });
+    expect(rotationStatus(t.state)).toMatchObject({ game: g('holdem'), left: 1, next: g('razz') });
+    finish(t);
+    expect(play(t, 5)).toEqual(['razz', 'razz', 'omaha8', 'omaha8', 'holdem']);
+  });
+
+  it('does not take a game at other betting for the one taken off', () => {
+    for (const during of [true, false]) {
+      const t = tableWith(NAMES.slice(0, 2), 5000, on(EIGHT, 3));
+      play(t, 4); // one hand into limit hold'em
+      if (during) start(t);
+      t.apply({ type: 'set-config', config: on(EIGHT.filter((_, i) => i !== 1), 3) });
+      expect(rotationStatus(t.state)).toMatchObject(during ? { game: g('holdem'), left: 1, next: g('omaha8') } : { game: g('omaha8'), left: 3, next: g('razz') });
+      if (during) finish(t);
+      expect(play(t, 4)).toEqual(['omaha8', 'omaha8', 'omaha8', 'razz']);
+    }
+  });
+
+  it('tells apart one game listed twice at different betting', () => {
+    const limit = g('holdem');
+    const noLimit = g('holdem', 'no-limit');
+    const t = tableWith(NAMES.slice(0, 2), 5000, on([limit, g('razz'), noLimit, g('stud7')], 2));
+    play(t, 5); // one hand into no-limit hold'em
+    t.apply({ type: 'set-config', config: on([noLimit, g('stud7'), limit, g('razz')], 2) });
+    expect(rotationStatus(t.state)).toMatchObject({ game: noLimit, left: 1, next: g('stud7') });
+    start(t); // its last hand, and the two change places under it
+    expect(t.state.hand!.betting).toBe('no-limit');
+    t.apply({ type: 'set-config', config: on([limit, g('stud7'), noLimit, g('razz')], 2) });
+    finish(t);
+    expect(play(t, 3)).toEqual(['razz', 'razz', 'holdem']);
+    expect(t.state.rotation).toEqual({ at: 0, run: { left: 1, of: 2 } });
+  });
+
   it('starts at the top of a list that shares nothing', () => {
     const t = tableWith(NAMES.slice(0, 2), 5000, on(HORSE, 1));
     play(t, 2);

@@ -889,7 +889,7 @@ function settle(s: TableState, h: HandState, showdown: boolean, effects: TableEf
   h.results = { ...results, net, winners: [...winners] };
   h.stage = 'settled';
   h.round.actor = null;
-  s.rotation = h.rotation ? moveCursor(cursorAfter(h.rotation), h.rotation.games, s.config.variantMode) : s.rotation ?? null;
+  s.rotation = h.rotation ? cursorAfter(h.rotation, s.config.variantMode) : s.rotation ?? null;
   effects.push({ type: 'hand-settled', summary: summarizeHand(s) });
 }
 
