@@ -223,6 +223,9 @@
     flex-direction: column;
     align-items: center;
     gap: 0;
+    /* Set tight: with eight players a small phone has no height to spare. */
+    padding-block: var(--s-0);
+    line-height: 1.2;
   }
   .game-strip .strip-line,
   .game-strip .game-rotation {
