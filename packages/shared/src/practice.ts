@@ -28,15 +28,15 @@ export const PRACTICE_LENGTHS: readonly PracticeLength[] = [
   { kind: 'open' },
   { kind: 'minutes', minutes: 10 },
   { kind: 'minutes', minutes: 20 },
-  { kind: 'hands', hands: 10 },
-  { kind: 'hands', hands: 25 },
-  { kind: 'hands', hands: 50 },
+  { kind: 'hands', hands: 12 },
+  { kind: 'hands', hands: 30 },
+  { kind: 'hands', hands: 48 },
 ];
 
 /** What a practice button deals with no choice made: hold'em, open-ended, as before there was a choice. */
 export const DEFAULT_PRACTICE_CHOICE: PracticeChoice = { game: 'holdem', length: { kind: 'open' } };
 
-/** "Open", "10 min", "25 hands". */
+/** "Open", "10 min", "30 hands". */
 export function practiceLengthLabel(length: PracticeLength): string {
   if (length.kind === 'minutes') return `${length.minutes} min`;
   if (length.kind === 'hands') return `${length.hands} hands`;

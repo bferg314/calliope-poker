@@ -81,7 +81,8 @@ solo 30.
 An optional `practice: { game, length }` says what to deal. `game` is any
 registered variant id, `dealers-choice` for a dealer's choice of all of
 them, or a named rotation, `horse` or `eight-game`; `length` is one of `{ kind: 'open' }`, `{ kind: 'minutes', minutes: 10 | 20 }`
-or `{ kind: 'hands', hands: 10 | 25 | 50 }` (`PRACTICE_LENGTHS`). Open is
+or `{ kind: 'hands', hands: 12 | 30 | 48 }` (`PRACTICE_LENGTHS`; the
+earlier 10, 25 and 50 are read as 12, 30 and 48). Open is
 last-player-standing, minutes the `time` end and hands the `hands` end;
 re-buys never run out. Hold'em plays no-limit against sharp; every other game
 plays its usual betting at the default stakes against classic bots

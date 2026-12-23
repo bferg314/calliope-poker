@@ -41,7 +41,7 @@ async function play(game: string): Promise<{ rt: RoomRuntime; logs: unknown[]; t
   const human = mm.humanTimeout.bind(m);
   mm.humanTimeout = (rt, seat) => { timeouts.push(seat); human(rt, seat); };
 
-  const rec = await m.startPractice({ id: 'ann', name: 'Ann' }, { mode: 'solo', code: 'SOLOGM', quota: null, choice: { game, length: { kind: 'hands', hands: 25 } } });
+  const rec = await m.startPractice({ id: 'ann', name: 'Ann' }, { mode: 'solo', code: 'SOLOGM', quota: null, choice: { game, length: { kind: 'hands', hands: 30 } } });
   const rt = m.get(rec.code)!;
   // The shortest length on the list is longer than this test needs; the host's own settings take it down.
   void m.handle(rt, 'ann', { type: 'host', command: { kind: 'set-settings', settings: { end: { kind: 'hands', hands: HANDS } } } }, { userId: 'ann', send: () => undefined });

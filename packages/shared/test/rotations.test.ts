@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hasVariant } from '@calliope/engine';
 import {
-  DEFAULT_ROOM_SETTINGS, fromTemplateSettings, practiceChoiceError, practiceName, practiceSettings, presetOf, rotationGameName, rotationMode,
+  DEFAULT_ROOM_SETTINGS, fromTemplateSettings, PRACTICE_LENGTHS, PRACTICE_SEATS, practiceChoiceError, practiceName, practiceSettings, presetOf, rotationGameName, rotationMode,
   rotationName, rotationPreset, ROTATIONS, roomSettingsSchema, sharpFitsTable, toTemplateSettings, type RoomSettings,
 } from '../src/index.js';
 
@@ -63,5 +63,12 @@ describe('a solo rotation', () => {
     expect(practiceChoiceError('trainer', choice)).not.toBeNull();
     expect(practiceName('solo', choice)).toBe('Solo HORSE');
     expect(practiceSettings('solo', choice).variantMode).toEqual(horse);
+  });
+
+  it('can be played once through at a length on offer: HORSE in 30 hands, 8-game in 48', () => {
+    const handsOf = (id: string): number => rotationPreset(id)!.games.length * PRACTICE_SEATS;
+    expect(handsOf('horse')).toBe(30);
+    expect(handsOf('eight-game')).toBe(48);
+    for (const r of ROTATIONS) expect(PRACTICE_LENGTHS).toContainEqual({ kind: 'hands', hands: handsOf(r.id) });
   });
 });

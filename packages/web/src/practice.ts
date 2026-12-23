@@ -61,7 +61,7 @@ export function sameLength(a: PracticeLength, b: PracticeLength): boolean {
   return practiceLengthWords(a) === practiceLengthWords(b);
 }
 
-/** "10 minutes", "25 hands", or null for a session with no set length. */
+/** "10 minutes", "30 hands", or null for a session with no set length. */
 export function practiceLengthWords(length: PracticeLength): string | null {
   if (length.kind === 'minutes') return `${length.minutes} minutes`;
   if (length.kind === 'hands') return `${length.hands} hands`;

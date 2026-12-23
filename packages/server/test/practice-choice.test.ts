@@ -13,19 +13,19 @@ afterEach(async () => { vi.useRealTimers(); await h?.close(); h = null; });
 const solo = (user: string, practice?: unknown, mode = 'solo') =>
   as(h!, user, 'POST', '/api/rooms', { mode, ...(practice === undefined ? {} : { practice }) });
 
-const omaha25: PracticeChoice = { game: 'omaha', length: { kind: 'hands', hands: 25 } };
+const omaha30: PracticeChoice = { game: 'omaha', length: { kind: 'hands', hands: 30 } };
 
 describe('choosing a game and a length', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
 
   it('deals the chosen game at the chosen length, six-handed, against classic bots', async () => {
     h = await harness();
-    const res = await solo('ann', omaha25);
+    const res = await solo('ann', omaha30);
     expect(res.statusCode).toBe(200);
     const r = h.manager.get(res.json().code)!.record;
     expect(r.name).toBe('Solo Omaha');
     expect(r.table.seats).toHaveLength(6);
-    expect(r.settings).toMatchObject({ variantMode: { kind: 'locked', variantId: 'omaha' }, betting: 'variant-default', end: { kind: 'hands', hands: 25 }, wild: { kind: 'none' } });
+    expect(r.settings).toMatchObject({ variantMode: { kind: 'locked', variantId: 'omaha' }, betting: 'variant-default', end: { kind: 'hands', hands: 30 }, wild: { kind: 'none' } });
     expect(r.settings.rebuys).toEqual({ allowed: true, maxCount: null, untilMinutes: null });
     const bots = Object.values(r.members).filter((m) => m.kind === 'bot');
     expect(bots).toHaveLength(5);
@@ -49,14 +49,14 @@ describe('choosing a game and a length', () => {
   it('refuses an unknown game, a game for a friends\' table, anything but hold\'em for the trainer, and a length off the list', async () => {
     h = await harness();
     expect((await solo('ann', { game: 'canasta', length: { kind: 'open' } })).json().error.code).toBe('bad-practice');
-    expect((await as(h, 'ann', 'POST', '/api/rooms', { practice: omaha25 })).json().error.code).toBe('bad-practice');
-    expect((await solo('ann', omaha25, 'trainer')).json().error.code).toBe('bad-practice');
-    expect((await solo('ann', { game: 'omaha', length: { kind: 'hands', hands: 30 } })).statusCode).toBe(400);
+    expect((await as(h, 'ann', 'POST', '/api/rooms', { practice: omaha30 })).json().error.code).toBe('bad-practice');
+    expect((await solo('ann', omaha30, 'trainer')).json().error.code).toBe('bad-practice');
+    expect((await solo('ann', { game: 'omaha', length: { kind: 'hands', hands: 40 } })).statusCode).toBe(400);
     expect((await solo('ann', { game: 'omaha', length: { kind: 'minutes', minutes: 45 } })).statusCode).toBe(400);
     expect(h.manager.rooms.size).toBe(0);
     // The trainer takes a length.
-    const trainer = await solo('ann', { game: 'holdem', length: { kind: 'hands', hands: 10 } }, 'trainer');
-    expect(h.manager.get(trainer.json().code)!.record.settings.end).toEqual({ kind: 'hands', hands: 10 });
+    const trainer = await solo('ann', { game: 'holdem', length: { kind: 'hands', hands: 12 } }, 'trainer');
+    expect(h.manager.get(trainer.json().code)!.record.settings.end).toEqual({ kind: 'hands', hands: 12 });
   });
 
   it('takes every length on the list', async () => {
@@ -65,22 +65,39 @@ describe('choosing a game and a length', () => {
   });
 });
 
+describe('a tab left open since the lengths were 10, 25 and 50', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+
+  it.each([[10, 12], [25, 30], [50, 48]])('is dealt its game when it asks for %i hands, at %i', async (old, hands) => {
+    h = await harness({ policy: { maxPracticeTablesPerPerson: 10 } });
+    const made = await solo('ann', { game: 'omaha', length: { kind: 'hands', hands: old } });
+    expect(made.statusCode).toBe(200);
+    const r = h.manager.get(made.json().code)!.record;
+    expect(r.name).toBe('Solo Omaha');
+    expect(r.settings.end).toEqual({ kind: 'hands', hands });
+    // The same table the new number asks for, so a click from each is one table.
+    expect((await solo('ann', { game: 'omaha', length: { kind: 'hands', hands } })).json().code).toBe(r.code);
+    const trainer = await solo('ann', { game: 'holdem', length: { kind: 'hands', hands: old } }, 'trainer');
+    expect(h.manager.get(trainer.json().code)!.record.settings.end).toEqual({ kind: 'hands', hands });
+  });
+});
+
 describe('a double click', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
 
   it('lands two of the same request on one table', async () => {
     h = await harness();
-    const [a, b] = await Promise.all([solo('ann', omaha25), solo('ann', omaha25)]);
+    const [a, b] = await Promise.all([solo('ann', omaha30), solo('ann', omaha30)]);
     expect(a.json().code).toBe(b.json().code);
-    expect((await solo('ann', omaha25)).json().code).toBe(a.json().code);
+    expect((await solo('ann', omaha30)).json().code).toBe(a.json().code);
   });
 
   it('makes two tables of two different choices, within the quota', async () => {
     h = await harness({ policy: { maxPracticeTablesPerPerson: 2 } });
-    const [a, b] = await Promise.all([solo('ann', omaha25), solo('ann', { ...omaha25, game: 'razz' })]);
+    const [a, b] = await Promise.all([solo('ann', omaha30), solo('ann', { ...omaha30, game: 'razz' })]);
     expect(a.json().code).not.toBe(b.json().code);
     // A different length is a different table too, and the quota still holds.
-    const c = await solo('ann', { ...omaha25, length: { kind: 'hands', hands: 10 } });
+    const c = await solo('ann', { ...omaha30, length: { kind: 'hands', hands: 12 } });
     expect(c.json().error.code).toBe('too-many-practice');
   });
 

@@ -269,7 +269,7 @@ await endNight(page);
 
 // ---- 6. the picker, on a phone ----
 {
-  const LENGTHS = ['open', 'm10', 'm20', 'h10', 'h25', 'h50'];
+  const LENGTHS = ['open', 'm10', 'm20', 'h12', 'h30', 'h48'];
   const lengthKey = (l) => (l?.kind === 'minutes' ? `m${l.minutes}` : l?.kind === 'hands' ? `h${l.hands}` : l?.kind);
   const { context, page: phone } = await newPlayer({ width: 360, height: 640 });
   await phone.getByRole('button', { name: 'Custom Solo' }).click();
@@ -281,23 +281,24 @@ await endNight(page);
   await phone.keyboard.press('Escape');
   check('Escape folds it away', (await phone.locator('.practice-picker').count()) === 0);
   await phone.getByRole('button', { name: 'Custom Solo' }).click();
-  await phone.getByRole('radio', { name: '10 hands' }).click();
+  await phone.getByRole('radio', { name: '12 hands' }).click();
   const asked = phone.waitForRequest((r) => r.url().endsWith('/api/rooms') && r.method() === 'POST');
   await phone.locator('.game-tile[data-game="razz"]').click();
   const body = (await asked).postDataJSON();
-  check('a tile asks for its game at a listed length', body.mode === 'solo' && body.practice?.game === 'razz' && LENGTHS.includes(lengthKey(body.practice?.length)) && lengthKey(body.practice.length) === 'h10', JSON.stringify(body));
+  check('a tile asks for its game at a listed length', body.mode === 'solo' && body.practice?.game === 'razz' && LENGTHS.includes(lengthKey(body.practice?.length)) && lengthKey(body.practice.length) === 'h12', JSON.stringify(body));
   await phone.waitForSelector('.table-screen');
   const code = codeOf(phone);
   check('it deals razz against five bots', (await phone.locator('.seat').count()) === 5
     && /razz/i.test(await phone.locator('.game-strip').innerText().catch(() => '')));
   await phone.locator('[data-hands]').waitFor({ timeout: 10_000 });
-  check('the top bar counts the hands', /^hand \d+ of 10$/.test(await phone.locator('[data-hands]').innerText()), await phone.locator('[data-hands]').innerText());
+  check('the top bar counts the hands', /^hand \d+ of 12$/.test(await phone.locator('[data-hands]').innerText()), await phone.locator('[data-hands]').innerText());
   await phone.screenshot({ path: path.join(OUT, 'practice-razz-phone.png') });
 
   // Lower the cap to one hand, as the host's own settings command does.
+  // Only once the server has answered: it drops what arrives before it knows who is asking.
   const sent = await phone.evaluate((c) => new Promise((resolve) => {
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/rooms/${c}`);
-    ws.onopen = () => { ws.send(JSON.stringify({ type: 'host', command: { kind: 'set-settings', settings: { end: { kind: 'hands', hands: 1 } } } })); setTimeout(() => { ws.close(); resolve(true); }, 500); };
+    ws.onmessage = () => { ws.onmessage = null; ws.send(JSON.stringify({ type: 'host', command: { kind: 'set-settings', settings: { end: { kind: 'hands', hands: 1 } } } })); setTimeout(() => { ws.close(); resolve(true); }, 500); };
     ws.onerror = () => resolve(false);
   }), code);
   check('the host lowers the cap to one hand', sent);
@@ -313,7 +314,33 @@ await endNight(page);
 
   await phone.goto(BASE + '/');
   const line = await phone.locator('.play-alone-btn').first().locator('.play-alone-line').innerText();
-  check('Solo now deals the same game and length', line === 'Razz against five bots, 10 hands.', line);
+  check('Solo now deals the same game and length', line === 'Razz against five bots, 12 hands.', line);
+
+  // Every length on both pickers, and a setup saved when the lengths were 10, 25 and 50.
+  await phone.evaluate(() => {
+    localStorage.setItem('calliope.solo', JSON.stringify({ game: 'omaha', name: 'Omaha', length: { kind: 'hands', hands: 25 } }));
+    localStorage.setItem('calliope.trainer', JSON.stringify({ kind: 'hands', hands: 50 }));
+  });
+  await phone.reload();
+  await phone.locator('.play-alone-line').first().waitFor();
+  const lines = await phone.locator('.play-alone-line').allInnerTexts();
+  check('an old saved setup keeps its game at the new length', lines[0] === 'Omaha against five bots, 30 hands.' && /^Hold'em for 48 hands/.test(lines[1] ?? ''), JSON.stringify(lines));
+  for (const [size, width, height] of [['phone', 360, 640], ['desktop', 1280, 800]]) {
+    await phone.setViewportSize({ width, height });
+    for (const [name, chosen] of [['Solo', '30 hands'], ['Trainer', '48 hands']]) {
+      await phone.getByRole('button', { name: `Custom ${name}` }).click();
+      const radios = phone.locator('.practice-picker').getByRole('radio');
+      await radios.first().waitFor();
+      if (name === 'Solo') await phone.locator('.game-tile').first().waitFor();
+      const offered = await radios.allInnerTexts();
+      check(`${name}'s picker offers the new lengths, ${size}`, offered.join() === 'Open,10 min,20 min,12 hands,30 hands,48 hands', offered.join());
+      check(`with ${chosen} chosen`, await phone.locator('.practice-picker').getByRole('radio', { name: chosen }).isChecked());
+      const over = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check('and no sideways scroll', over <= 0, `${over}px over`);
+      await phone.screenshot({ path: path.join(OUT, `practice-lengths-${name.toLowerCase()}-${size}.png`), fullPage: true });
+      await phone.keyboard.press('Escape');
+    }
+  }
   await context.close();
 }
 
