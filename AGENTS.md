@@ -86,7 +86,7 @@ Windows; it falls in an excluded range.
 - **Browser checks** are plain Node scripts in `packages/web/e2e/`, run with
   `npm run e2e:<name> --workspace @calliope/web` (`dealers-choice`, `choose-keys`,
   `draw-games`, `draw-keys`, `lobby-and-sharing`, `turn-notification`, `night-report`,
-  `decks`, `controller`, `layout`, `templates`, `sharp-bots`, `practice`, `bet-slip`, `hi-lo`,
+  `decks`, `controller`, `layout`, `templates`, `remove-bot`, `sharp-bots`, `practice`, `bet-slip`, `hi-lo`,
   `rotation`). They take `BASE` (server URL), `OUT`
   (screenshot folder) and sometimes `SECONDS`.
 - **Layout audit** (`e2e/layout-audit.mjs`) checks every game x table size x

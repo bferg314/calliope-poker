@@ -148,7 +148,7 @@ Face-down cards belonging to the player are never shown face down; the player al
 
 ## 4. Table layout
 
-The player's seat is always bottom-center. Opponents are arranged round the table above it, clockwise from the player, so every player sees themselves at the bottom. Only occupied seats are drawn: an open chair is not worth the room on the felt. The host adds bots from the table menu, and a watcher takes the next open seat from their own panel.
+The player's seat is always bottom-center. Opponents are arranged round the table above it, clockwise from the player, so every player sees themselves at the bottom. Only occupied seats are drawn: an open chair is not worth the room on the felt. The host adds bots from the table menu, and sends a single one away there too ("Remove a bot" opens to their names, and a dialog confirms; a bot in a hand folds, and its bets stay in the pot). A watcher takes the next open seat from their own panel.
 
 Every layout is checked by `packages/web/e2e/layout-audit.mjs`, which plays each game at 3, 6 and 8 players and resizes through eight windows from 360×640 to 1920×1080 (§9). No seat may overlap another seat, the board, the pot or the player's own seat; nothing may leave the window; and the table may not move between hands.
 

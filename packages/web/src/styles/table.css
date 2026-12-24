@@ -1731,6 +1731,18 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
   overflow-y: auto;
 }
 
+/* The bots a host may send away, set in under the line that asks which. */
+.menu-bots {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-0);
+  padding-left: var(--s-3);
+}
+
+.menu-bots .label {
+  padding: var(--s-1) 0;
+}
+
 /* The toggles keep the buttons' indent, so the column reads as one list. */
 .menu-checks {
   display: flex;

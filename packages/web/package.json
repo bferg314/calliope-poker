@@ -24,6 +24,7 @@
     "e2e:layout": "node e2e/layout-audit.mjs",
     "e2e:layout-shards": "node e2e/layout-shards.mjs",
     "e2e:templates": "node e2e/templates.mjs",
+    "e2e:remove-bot": "node e2e/remove-bot.mjs",
     "e2e:sharp-bots": "node e2e/sharp-bots.mjs",
     "e2e:bet-slip": "node e2e/bet-slip.mjs",
     "e2e:hi-lo": "node e2e/hi-lo.mjs",

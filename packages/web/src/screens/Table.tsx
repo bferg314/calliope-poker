@@ -288,8 +288,9 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const mySeat = me?.seat ?? null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [fillOpen, setFillOpen] = useState(false);
-  // The bot fill folds back up each time the menu closes.
-  useEffect(() => { if (!menuOpen) setFillOpen(false); }, [menuOpen]);
+  const [botsOpen, setBotsOpen] = useState(false);
+  // The bot fill and the list of bots fold back up each time the menu closes.
+  useEffect(() => { if (!menuOpen) { setFillOpen(false); setBotsOpen(false); } }, [menuOpen]);
   const [confirmFold, setConfirmFold] = useState(() => {
     try { return localStorage.getItem('calliope.confirmFold') === '1'; } catch { return false; }
   });
@@ -610,6 +611,22 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   const spareBots = blocked && isHost
     ? table.seats.filter((st) => st && st.kind === 'bot' && st.stack > 0 && !st.sittingOut).slice(-blocked.over).map((st) => st!.playerId)
     : [];
+  /** Send one bot away, for good, in the middle of a hand if need be. */
+  const removeBot = async (bot: { playerId: string; name: string }): Promise<void> => {
+    const others = table.seats.filter((st) => st && st.playerId !== bot.playerId && st.stack > 0).length;
+    if (await confirm({
+      title: `Remove ${bot.name}?`,
+      body: (
+        <p>
+          Their chips come off the table and the seat opens up.
+          {hand && !settled ? ' If they are in the hand, they fold, and what they have bet stays in the pot.' : ''}
+          {others < 2 ? ' With nobody left to play against, the session can end.' : ''}
+        </p>
+      ),
+      confirmLabel: 'Remove',
+      tone: 'danger',
+    })) socket.send({ type: 'host', command: { kind: 'remove-player', playerId: bot.playerId } });
+  };
   // A public table the server will close soon says so, well before it happens.
   const closesIn = room.serverLimit ? room.serverLimit.expiresAt - now : null;
   const closingSoon = closesIn !== null && closesIn <= SERVER_LIMIT_WARNING_MINUTES * 60_000;
@@ -822,6 +839,18 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                       )}
                     </div>
                   )}
+                  {table.seats.some((s) => s?.kind === 'bot') && (botsOpen ? (
+                    // Choosing one closes the menu, and the dialog asks before it goes.
+                    <div className="menu-bots" role="group" aria-label="Remove a bot">
+                      <div className="label">remove which bot?</div>
+                      {table.seats.flatMap((s) => (s?.kind === 'bot' ? [s] : [])).map((s, i) => (
+                        // The line that opened the list is gone, so the keyboard or controller goes on from the first bot.
+                        <button key={s.playerId} className="btn" autoFocus={i === 0} onClick={() => void removeBot(s)}>{s.name}</button>
+                      ))}
+                    </div>
+                  ) : (
+                    <button className="btn" onClick={(e) => { e.stopPropagation(); setBotsOpen(true); }}>Remove a bot</button>
+                  ))}
                   <button
                     className="btn"
                     onClick={() => void (async () => {
