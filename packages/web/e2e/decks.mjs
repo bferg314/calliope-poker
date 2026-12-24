@@ -87,8 +87,8 @@ await page.screenshot({ path: out('decks-01-table-phone.png') });
 log('phone table: drawn from the starter deck');
 
 /**
- * Call along until a board of three or more is out and it is our turn, so the table holds still.
- * Buys back in when out of chips. Running out of time is a failure.
+ * Call along until the flop, and only the flop, is out and it is our turn, so the table holds still.
+ * A hand that gets past the flop first is played on to the next one. Buys back in when out of chips. Running out of time is a failure.
  */
 async function playToFlop(label) {
   const deadline = Date.now() + 90_000;
@@ -98,9 +98,13 @@ async function playToFlop(label) {
       await rebuy.first().click().catch(() => {});
       await page.locator('dialog.modal[open]').getByRole('button', { name: 'Re-buy', exact: true }).click({ timeout: 3000 }).catch(() => {});
     }
-    const call = page.locator('.action-bar .btn-ink:not([disabled])');
-    if (await call.count()) {
-      if ((await page.locator('.board .card-art').count()) >= 3) return;
+    // Our turn and the board, read in one look, so neither can change in between.
+    const board = await page.evaluate(() => (document.querySelector('.action-bar .btn-ink:not([disabled])')
+      ? document.querySelectorAll('.board .card:not(.card-back)').length
+      : null));
+    if (board === 3) return;
+    if (board !== null) {
+      const call = page.locator('.action-bar .btn-ink:not([disabled])');
       await call.first().click().catch(() => {});
     }
     await page.waitForTimeout(300);
@@ -108,17 +112,24 @@ async function playToFlop(label) {
   assert.fail(`${label}: no flop on our turn within 90 seconds`);
 }
 
-/** The board shows at least three pictures from this deck, each one loaded and decoded. */
-async function assertBoardFrom(deckId, label) {
+/**
+ * The board is a flop: exactly three face-up cards, each a decoded picture from this deck's own
+ * folder. Returns their URLs.
+ */
+async function assertFlopFrom(folder, deckId, label) {
   await page.waitForFunction(() => document.querySelectorAll('.board .card-art img').length >= 3, undefined, { timeout: 10_000 });
-  const board = await page.$$eval('.board .card-art', (els) => Promise.all(els.map(async (el) => {
+  const board = await page.$$eval('.board .card:not(.card-back)', (els) => Promise.all(els.map(async (el) => {
     const img = el.querySelector('img');
+    if (!img) return { deck: null, src: '', decoded: false }; // an index tile, not a picture
     const decoded = await img.decode().then(() => img.naturalWidth > 0, () => false);
     return { deck: el.dataset.deck, src: img.currentSrc, decoded };
   })));
-  assert.ok(board.length >= 3, `${label}: three board pictures (${board.length})`);
+  assert.equal(board.length, 3, `${label}: exactly three face-up board cards`);
+  const from = new URL(`/decks/${folder}/cards/`, BASE).href;
+  assert.ok(board.every((c) => c.src.startsWith(from)), `${label}: every board picture's URL is under ${from} (${JSON.stringify(board)})`);
   assert.ok(board.every((c) => c.deck === deckId && c.decoded), `${label}: every board picture decoded, from the chosen deck (${JSON.stringify(board)})`);
-  log(`${label}: ${board.length} board pictures decoded`);
+  log(`${label}: ${board.length} board pictures decoded, from ${from}`);
+  return board.map((c) => c.src);
 }
 
 /** The computed colour of the index tiles in the rules' hand chart, which shows every suit. */
@@ -143,7 +154,7 @@ const TWO_INKS = { spades: INK, clubs: INK, hearts: RED, diamonds: RED };
 
 // Board cards are the smallest face-up cards on a phone.
 await playToFlop('phone flop');
-await assertBoardFrom(STARTER, 'phone flop');
+await assertFlopFrom('classic', STARTER, 'phone flop');
 await page.waitForTimeout(800);
 await assertCrisp('phone flop');
 await page.screenshot({ path: out('decks-01b-flop-phone.png') });
@@ -170,11 +181,11 @@ assert.equal(await page.locator('.deck-swatch').last().locator('.name').textCont
 await pick('Polyhymnia');
 await page.goto(room);
 await playToFlop('Polyhymnia flop');
-await assertBoardFrom(POLYHYMNIA, 'Polyhymnia flop');
+const flop = await assertFlopFrom('polyhymnia', POLYHYMNIA, 'Polyhymnia flop');
 await page.waitForTimeout(800);
 await page.screenshot({ path: out('decks-06-polyhymnia-flop.png') });
 await page.reload();
-await assertBoardFrom(POLYHYMNIA, 'Polyhymnia flop after a reload');
+assert.deepEqual(await assertFlopFrom('polyhymnia', POLYHYMNIA, 'Polyhymnia flop after a reload'), flop, 'the same three pictures after a reload');
 assert.equal(await own.getAttribute('data-deck'), POLYHYMNIA, 'own cards from Polyhymnia after a reload');
 await assertCrisp('Polyhymnia');
 assert.deepEqual(

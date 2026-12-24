@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 import starters from 'virtual:starter-decks';
-import { pictureLegible } from '../src/components/Card.js';
+import { Card } from '../src/components/Card.js';
 import { cardCodeFor, checkOpenDeck, isImageRef, isSvg, pngSize, resolveImagePath, tileInks, type StarterDeck } from '../src/openDeck.js';
 import { CARD_STOCK } from '../src/themes.js';
+
+// The browser's chosen deck has no server snapshot to render from; these tests pass the deck in.
+vi.mock('../src/decks.js', () => ({ useActiveDeck: () => null }));
 
 // Two exports of the same deck: trimmed with transparent corners, and with a 2mm print bleed.
 const fixture = (deck: string, file: string): URL => new URL(`fixtures/${deck}/${file}`, import.meta.url);
@@ -200,6 +205,16 @@ describe('starter decks', () => {
     // The red joker is the first one dealt.
     expect(faces['*1']!.src).toBe('decks/polyhymnia/cards/joker-1.svg');
     expect(faces['*2']!.src).toBe('decks/polyhymnia/cards/joker-2.svg');
-    expect(pictureLegible({ meta, back, faces: new Map(Object.entries(faces)) }, 48)).toBe(true);
+    const deck = { meta, back, faces: new Map(Object.entries(faces)) };
+    const draw = (card: string, width: number): string => renderToStaticMarkup(createElement(Card, { card, width, deck }));
+    for (const [code, picture] of Object.entries(faces)) {
+      const html = draw(code, 48);
+      expect(html, code).toContain(`<img src="${picture.src}"`);
+      expect(html, code).toContain(`data-deck="${meta.id}"`);
+      expect(html, code).not.toContain('card-tile');
+    }
+    // And the check can tell: too small to read, the same card is a tile.
+    expect(draw('Kh', 18)).toContain('card-tile');
+    expect(draw('Kh', 18)).not.toContain('<img');
   });
 });
