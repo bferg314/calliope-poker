@@ -76,8 +76,8 @@ async function run(viewport) {
   };
   /** The game on the strip, once one has been dealt. */
   const dealt = async (name) => {
-    await page.waitForFunction((n) => !document.querySelector('.choose-panel') && document.querySelector('.strip-row')?.textContent?.includes(n), name, { timeout: 5000 }).catch(() => {});
-    return (await page.locator('.strip-row').textContent())?.includes(name) ?? false;
+    await page.locator('.choose-panel').waitFor({ state: 'detached', timeout: 5000 });
+    return (await page.locator('.strip-row .game-name').textContent())?.trim() === name;
   };
 
   log(`${tag}, from the keyboard`);

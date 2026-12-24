@@ -71,7 +71,10 @@ async function run(viewport, withPad) {
   if (withPad) await page.evaluate(() => window.dispatchEvent(new Event('gamepadconnected')));
 
   const before = await bots();
-  const gone = before[1];
+  // One still in the hand, unless it is the last: with it gone the pot would be ours and the hand over.
+  const live = await page.locator('.seat .seat-card:not(.folded) .name > span:first-child').allTextContents();
+  const gone = live.length > 1 ? live.at(-1) : before.find((b) => !live.includes(b));
+  log(`   ${tag} still in: ${live.join(', ')}; ${gone} is to go`);
   check(before.length === 3, `three bots are seated: ${before.join(', ')}`);
 
   await openMenu();
@@ -100,9 +103,11 @@ async function run(viewport, withPad) {
   check(await page.locator('.action-bar .btn-ink:not([disabled])').count() > 0, 'and it is still our turn in the same hand');
   await page.screenshot({ path: path.join(OUT, `remove-bot-after-${tag}.png`) });
 
-  // Fold, and the hand finishes and the next is dealt to the three left.
+  // Fold, and the hand finishes and the next is dealt to the three left. The
+  // counter already reads 2 while hand 1 settles, so look for new cards of ours too.
   await page.locator('.action-bar button:enabled').filter({ hasText: /^Fold/ }).first().click();
-  const next = await page.waitForFunction(() => /hand 2/.test(document.querySelector('.hand-count')?.textContent ?? ''), null, { timeout: 60_000 }).then(() => true, () => false);
+  const next = await page.waitForFunction(() => document.querySelector('.hand-count')?.textContent?.trim() === 'hand 2'
+    && document.querySelectorAll('.own-seat .cards .card').length === 2, null, { timeout: 60_000 }).then(() => true, () => false);
   check(next && (await bots()).length === 2, 'the hand finishes and the next one is dealt');
   await ctx.close();
 }
