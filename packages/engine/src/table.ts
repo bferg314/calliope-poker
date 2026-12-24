@@ -158,7 +158,7 @@ function stand(s: TableState, seat: SeatIndex, effects: TableEffect[]): void {
       p.acted = true;
       log(h, 'action', seat, `${p.name} leaves the table`);
       s.seats[seat] = null;
-      if (h.round.actor === seat) h.round.actor = nextActor(s, h, seat);
+      if (h.round.actor === seat) h.round.actor = h.stage === 'discarding' ? nextToDiscard(s, h, seat) : nextActor(s, h, seat);
       proceed(s, effects);
       return;
     }
@@ -449,6 +449,12 @@ function needsToDiscard(h: HandState, i: SeatIndex): boolean {
   return !!p && !p.folded && !p.acted;
 }
 
+/** Whose draw or discard comes after `from`. All-in players still take theirs, so this is not `nextActor`. */
+function nextToDiscard(s: TableState, h: HandState, from: SeatIndex): SeatIndex | null {
+  const i = nextSeat(s, from, (j) => needsToDiscard(h, j));
+  return i === -1 ? null : i;
+}
+
 /**
  * A seed made from what has already happened this hand. Deterministic, so a
  * replay reshuffles the muck the same way, but not predictable to a player who
@@ -563,8 +569,7 @@ function applyDiscard(s: TableState, seat: SeatIndex, cards: Card[], effects: Ta
     ? cards.length === 0 ? `${p.name} stands pat` : `${p.name} draws ${cards.length}`
     : `${p.name} throws one away`;
   log(h, 'action', seat, verb);
-  const next = nextSeat(s, seat, (i) => needsToDiscard(h, i));
-  h.round.actor = next === -1 ? null : next;
+  h.round.actor = nextToDiscard(s, h, seat);
   proceed(s, effects);
 }
 

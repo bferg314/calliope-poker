@@ -827,6 +827,13 @@
   line-height: 0.8;
 }
 
+.card-tile .ten {
+  display: block;
+  overflow: visible;
+  fill: currentColor;
+  letter-spacing: 0;
+}
+
 .card-tile .pip {
   fill: currentColor;
   flex-shrink: 0;
@@ -1576,6 +1583,7 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
 
 .choose-panel .choose-game {
   flex-direction: column;
+  scroll-margin: var(--s-2); /* the focus ring clears the panel's edge */
   align-items: flex-start;
   gap: var(--s-0);
   min-height: 48px;
@@ -1721,6 +1729,18 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
   min-width: 240px;
   max-height: calc(100dvh - 60px);
   overflow-y: auto;
+}
+
+/* The bots a host may send away, set in under the line that asks which. */
+.menu-bots {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-0);
+  padding-left: var(--s-3);
+}
+
+.menu-bots .label {
+  padding: var(--s-1) 0;
 }
 
 /* The toggles keep the buttons' indent, so the column reads as one list. */
