@@ -1583,6 +1583,7 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
 
 .choose-panel .choose-game {
   flex-direction: column;
+  scroll-margin: var(--s-2); /* the focus ring clears the panel's edge */
   align-items: flex-start;
   gap: var(--s-0);
   min-height: 48px;

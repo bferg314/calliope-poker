@@ -22,6 +22,7 @@ import { Toast } from '../components/Toast.js';
 import { TurnPop } from '../components/TurnPop.js';
 import { LastHandPop } from '../components/LastHandPop.js';
 import { BELL_SOUND_LABEL, BELL_SOUNDS, bellOn, bellSound, ringBell, setBellOn, setBellSound } from '../bell.js';
+import { useChooseKeys } from '../chooseKeys.js';
 import { copyText } from '../clipboard.js';
 import { absoluteUrl, fmt, fmtDuration, fmtMoney } from '../format.js';
 import { Link } from '../router.js';
@@ -353,6 +354,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     : hand?.stage === 'choosing' ? hand.chooser : null;
   const actorName = actorSeat !== null && actorSeat !== undefined ? table.seats[actorSeat]?.name ?? null : null;
   const myTurn = mySeat !== null && actorSeat === mySeat;
+  useChooseKeys(myTurn && hand?.stage === 'choosing');
   // Someone else is betting and you are still in with chips behind: you may choose ahead.
   const turnKey = hand ? `${hand.number}:${hand.streetIndex}` : '';
   const mine = mySeat !== null && hand ? hand.players[mySeat] : null;
