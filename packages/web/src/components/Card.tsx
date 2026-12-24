@@ -128,6 +128,23 @@ function tileGeometry(width: number, fontSize: number): { height: number; pip: n
   return { height: Math.max(Math.round(width * 1.2), Math.round(fontSize * 0.8) + pip + 6), pip };
 }
 
+/** The width the ten is set to, in ems: that of the widest other rank, the queen. */
+const TEN_WIDTH = 0.77;
+
+/**
+ * A tile's "10", as tall as any other rank and drawn narrow to fit the same
+ * column, its figures squeezed rather than set smaller. Its box is the rank's
+ * trimmed line (0.8em), with the baseline where that line has it.
+ */
+function NarrowTen({ fontSize }: { fontSize: number }): JSX.Element {
+  const width = fontSize * TEN_WIDTH;
+  return (
+    <svg className="ten" style={{ width, height: fontSize * 0.8 }} aria-hidden="true">
+      <text x="0" y={fontSize * 0.76} textLength={width} lengthAdjust="spacingAndGlyphs">10</text>
+    </svg>
+  );
+}
+
 /**
  * A card too small for its picture to be read: card stock with the rank and
  * suit set large in Calliope's own type. Not drawn over the deck's art, but in
@@ -139,7 +156,7 @@ function CardTile({ card, width, className, delay, label }: { card: CardCode; wi
   const red = suit === 'h' || suit === 'd';
   const rank = RANK_TEXT[rankOf(card)] ?? '?';
   // The rank fills the tile's width; never under 12px, which is the point of a tile.
-  const fontSize = Math.max(12, Math.round(width * (rank.length === 2 ? 0.5 : 0.62)));
+  const fontSize = Math.max(12, Math.round(width * 0.62));
   const { height, pip } = tileGeometry(width, fontSize);
   return (
     <span
@@ -148,7 +165,7 @@ function CardTile({ card, width, className, delay, label }: { card: CardCode; wi
       role="img"
       aria-label={label}
     >
-      <span className="rank" style={{ fontSize }}>{rank}</span>
+      <span className="rank" style={{ fontSize }}>{rank === '10' ? <NarrowTen fontSize={fontSize} /> : rank}</span>
       <svg className="pip" viewBox="0 0 100 100" style={{ width: pip, height: pip }} aria-hidden="true">
         <SuitShape suit={suit} />
       </svg>

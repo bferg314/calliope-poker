@@ -827,6 +827,13 @@
   line-height: 0.8;
 }
 
+.card-tile .ten {
+  display: block;
+  overflow: visible;
+  fill: currentColor;
+  letter-spacing: 0;
+}
+
 .card-tile .pip {
   fill: currentColor;
   flex-shrink: 0;
