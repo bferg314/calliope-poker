@@ -1,6 +1,6 @@
 # Calliope Poker
 
-Self-hosted poker for a table of friends. Room codes and join links, dealer's choice between Hold'em, Omaha, Omaha Hi-Lo, Pineapple, Atomic Pineapple, Cincinnati, seven-card stud, Stud Hi-Lo, Razz, five-card stud, five-card draw, 2-7 triple draw, Badugi, three-card poker, three-card draw and blind man's bluff, wild cards (jokers, deuces, one-eyed jacks or any rank), buy-ins and re-buys, blinds and antes that climb on a schedule, rule-based bots, solo practice and a trainer that coaches hold'em decisions against stronger bots, seven themes, keyboard and game-controller play, and a printed night report at the end.
+Self-hosted poker for a table of friends. Room codes and join links, dealer's choice between Hold'em, Omaha, Omaha Hi-Lo, Pineapple, Atomic Pineapple, Cincinnati, seven-card stud, Stud Hi-Lo, Razz, five-card stud, five-card draw, 2-7 triple draw, Badugi, three-card poker, three-card draw and blind man's bluff, HORSE, 8-game or a rotation of your own, wild cards (jokers, deuces, one-eyed jacks or any rank), buy-ins and re-buys, blinds and antes that climb on a schedule, rule-based bots, solo practice and a trainer that coaches hold'em decisions against stronger bots, seven themes, keyboard and game-controller play, and a printed night report at the end.
 
 No accounts. Everyone gets a name and a five-word ticket that brings their record back next time, on any device, which they can copy or save to their phone as an image.
 

@@ -163,7 +163,7 @@ the player's own seat all go through it.
 
 Any game can be played with wild cards (`packages/engine/src/wild.ts`): none,
 jokers, deuces, the one-eyed jacks (J♥ and J♠), or any one rank. A table locked
-to one game sets them in its config (`wild`); in dealer's choice the dealer
+to one game, or on a rotation, sets them in its config (`wild`); in dealer's choice the dealer
 picks them with the game (`choose-variant` carries `wild`). The hand records
 them as `hand.wild`, so every screen and every evaluator agrees.
 
@@ -181,6 +181,13 @@ The engine plays it as any other up card; `viewFor` alone keeps each player's
 own up cards out of what that player is sent, until the showdown. Bots decide
 from the other players' cards only (`blindStrength`), and a test checks a bot
 decides the same whatever its own card is.
+
+## Rotations
+
+A rotation is a list of variants, each with its betting, and needs nothing from
+the variants themselves. To offer a new one by name, add it to `ROTATIONS` in
+`packages/shared/src/rotations.ts`: the settings, the solo picker and the strip
+all read that list. Its id must not be a variant's.
 
 ## Registering
 

@@ -2,6 +2,7 @@ import { getVariant, hasVariant, listVariants } from '@calliope/engine';
 import { sharpFitsTable, type BotKind } from './bots.js';
 import { isPractice, type PracticeChoice, type PracticeLength, type PracticeMode, type RoomMode } from './mode.js';
 import type { BotPersonality } from './protocol.js';
+import { rotationMode, rotationPreset } from './rotations.js';
 import { DEFAULT_ROOM_SETTINGS, type RoomSettings } from './settings.js';
 
 /**
@@ -27,15 +28,15 @@ export const PRACTICE_LENGTHS: readonly PracticeLength[] = [
   { kind: 'open' },
   { kind: 'minutes', minutes: 10 },
   { kind: 'minutes', minutes: 20 },
-  { kind: 'hands', hands: 10 },
-  { kind: 'hands', hands: 25 },
-  { kind: 'hands', hands: 50 },
+  { kind: 'hands', hands: 12 },
+  { kind: 'hands', hands: 30 },
+  { kind: 'hands', hands: 48 },
 ];
 
 /** What a practice button deals with no choice made: hold'em, open-ended, as before there was a choice. */
 export const DEFAULT_PRACTICE_CHOICE: PracticeChoice = { game: 'holdem', length: { kind: 'open' } };
 
-/** "Open", "10 min", "25 hands". */
+/** "Open", "10 min", "30 hands". */
 export function practiceLengthLabel(length: PracticeLength): string {
   if (length.kind === 'minutes') return `${length.minutes} min`;
   if (length.kind === 'hands') return `${length.hands} hands`;
@@ -56,7 +57,7 @@ export function practiceKey(mode: PracticeMode, choice: PracticeChoice): string 
  */
 export function practiceChoiceError(mode: RoomMode, choice: PracticeChoice): string | null {
   if (!isPractice(mode)) return 'Only a practice table takes a game and a length.';
-  if (choice.game !== DEALERS_CHOICE && !hasVariant(choice.game)) return `Unknown game ${choice.game}`;
+  if (choice.game !== DEALERS_CHOICE && !rotationPreset(choice.game) && !hasVariant(choice.game)) return `Unknown game ${choice.game}`;
   if (mode === 'trainer' && choice.game !== 'holdem') return 'The trainer plays hold\'em only.';
   return null;
 }
@@ -65,7 +66,7 @@ export function practiceChoiceError(mode: RoomMode, choice: PracticeChoice): str
 export function practiceName(mode: PracticeMode, choice: PracticeChoice): string {
   if (mode === 'trainer') return 'Trainer';
   if (choice.game === DEALERS_CHOICE) return 'Solo dealer\'s choice';
-  return `Solo ${getVariant(choice.game).name}`;
+  return `Solo ${rotationPreset(choice.game)?.name ?? getVariant(choice.game).name}`;
 }
 
 /** Every game this server deals, in the lobby's order, for a solo dealer's choice. */
@@ -83,9 +84,12 @@ function allGames(): string[] {
  */
 export function practiceSettings(mode: PracticeMode, choice: PracticeChoice = DEFAULT_PRACTICE_CHOICE): RoomSettings {
   const { game, length } = choice;
+  const rotation = rotationPreset(game);
   return {
     ...DEFAULT_ROOM_SETTINGS,
-    variantMode: game === DEALERS_CHOICE ? { kind: 'dealers-choice', allowed: allGames() } : { kind: 'locked', variantId: game },
+    variantMode: game === DEALERS_CHOICE ? { kind: 'dealers-choice', allowed: allGames() }
+      : rotation ? rotationMode(rotation)
+      : { kind: 'locked', variantId: game },
     wild: { kind: 'none' },
     betting: game === 'holdem' ? 'no-limit' : 'variant-default',
     blinds: { ...DEFAULT_ROOM_SETTINGS.blinds },

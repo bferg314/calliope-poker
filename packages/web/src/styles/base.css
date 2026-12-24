@@ -932,6 +932,55 @@ html[data-input='pad'] [data-pad-editing]:focus {
   min-height: var(--hit);
 }
 
+/* A rotation's games, in order: one line each, or two on a phone. */
+.rotation-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.rotation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.rotation-list li {
+  display: grid;
+  grid-template-columns: var(--s-4) minmax(0, 3fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.rotation-number {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
+.rotation-moves {
+  display: flex;
+}
+
+/* Nowhere to move it: faded, not boxed. */
+.rotation-moves .btn:disabled {
+  border-color: transparent;
+}
+
+@media (max-width: 640px) {
+  .rotation-list li {
+    grid-template-columns: var(--s-4) minmax(0, 1fr) auto;
+  }
+  .rotation-game {
+    grid-column: 2 / -1;
+  }
+  .rotation-betting {
+    grid-column: 2;
+  }
+}
+
 /* Dealer's choice: the games grouped by kind, in even columns. */
 .game-picker {
   display: flex;

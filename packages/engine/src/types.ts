@@ -7,15 +7,44 @@ export type BettingStructure = 'no-limit' | 'pot-limit' | 'fixed-limit';
 
 export type VariantMode =
   | { kind: 'locked'; variantId: string }
-  | { kind: 'dealers-choice'; allowed: string[] };
+  | { kind: 'dealers-choice'; allowed: string[] }
+  | { kind: 'rotation'; games: RotationGame[]; every: 'orbit' | number };
+
+/** One game of a rotation. It carries its betting, because 8-game deals hold'em at two. */
+export interface RotationGame {
+  variantId: string;
+  betting: BettingStructure;
+}
+
+/**
+ * Where a rotation stands between hands. `run` is null when the game has not
+ * started: how long it lasts is settled when its first hand is dealt.
+ */
+export interface RotationCursor {
+  /** Index into the rotation's games. */
+  at: number;
+  run: { left: number; of: number } | null;
+}
+
+/** The rotation as one hand was dealt from it, kept with the hand so no settings change can alter it. */
+export interface RotationTurn {
+  games: RotationGame[];
+  at: number;
+  /** Hands left in this game, counting this one. */
+  left: number;
+  /** Hands the game lasts: one per player dealt in when it started, or a fixed number. */
+  of: number;
+  /** Games passed over to reach this one, because they do not seat everyone. */
+  skipped: string[];
+}
 
 export interface TableConfig {
   maxSeats: number;
   variantMode: VariantMode;
-  /** 'variant-default' uses each variant's conventional structure. */
+  /** 'variant-default' uses each variant's conventional structure. A rotation's games carry their own. */
   betting: BettingStructure | 'variant-default';
   blinds: { small: number; big: number };
-  /** Ante posted by everyone each hand. Required for stud; optional elsewhere. */
+  /** Ante posted by everyone each hand. Required for stud; optional elsewhere, and in a rotation charged in stud games only. */
   ante: number;
   /** Stud bring-in, posted by the lowest showing card. */
   bringIn: number;
@@ -151,6 +180,10 @@ export interface HandState {
   muck: Card[];
   /** The wild cards this hand, fixed when the game is. Absent on older hands: nothing wild. */
   wild?: Wild;
+  /** The forced bets this hand was dealt at. Absent on hands dealt before it was kept. */
+  stakes?: HandStakes;
+  /** Where this hand falls in the table's rotation, when it is on one. */
+  rotation?: RotationTurn;
   results: HandResult | null;
   log: HandLogEntry[];
 }
@@ -163,6 +196,8 @@ export interface TableState {
   handNumber: number;
   hand: HandState | null;
   lastVariantId: string | null;
+  /** Where the table's rotation stands. Moves only when a hand settles; null or absent before the first, or with no rotation. */
+  rotation?: RotationCursor | null;
 }
 
 export type Action =

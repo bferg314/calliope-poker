@@ -93,6 +93,9 @@ export function fromTemplateSettings(saved: unknown, variantIds: readonly string
   } else if (vm.kind === 'dealers-choice') {
     const allowed = vm.allowed.filter((id) => known.has(id));
     out.variantMode = allowed.length ? { kind: 'dealers-choice', allowed } : DEFAULT_ROOM_SETTINGS.variantMode;
+  } else if (vm.kind === 'rotation') {
+    const games = vm.games.filter((g) => known.has(g.variantId));
+    out.variantMode = games.length ? { ...vm, games } : DEFAULT_ROOM_SETTINGS.variantMode;
   }
   return out;
 }

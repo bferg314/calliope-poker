@@ -35,9 +35,20 @@ export const DEFAULT_DENOMINATIONS = [
 /** The most games a dealer's choice can offer: room for every game there is, with some to spare. */
 export const MAX_CHOICE_GAMES = 40;
 
+export const bettingStructureSchema = z.enum(['no-limit', 'pot-limit', 'fixed-limit']);
+
+/** The most games a rotation can list, a game at two bettings counting twice. */
+export const MAX_ROTATION_GAMES = 20;
+
 export const variantModeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('locked'), variantId: z.string().min(2).max(32) }),
   z.object({ kind: z.literal('dealers-choice'), allowed: z.array(z.string().min(2).max(32)).min(1).max(MAX_CHOICE_GAMES) }),
+  /** Games in order, each at its own betting, for one hand per player dealt in (`orbit`) or eight. */
+  z.object({
+    kind: z.literal('rotation'),
+    games: z.array(z.object({ variantId: z.string().min(2).max(32), betting: bettingStructureSchema })).min(1).max(MAX_ROTATION_GAMES),
+    every: z.union([z.literal('orbit'), z.literal(8)]),
+  }),
 ]);
 
 /** Which cards are wild; see engine/src/wild.ts. Jokers are only dealt when they are. */
@@ -52,12 +63,11 @@ export const wildSchema = z.discriminatedUnion('kind', [
 /** The most hands a night can be set to, extensions included. */
 export const MAX_HANDS_LIMIT = 500;
 
-export const bettingStructureSchema = z.enum(['no-limit', 'pot-limit', 'fixed-limit']);
-
 export const roomSettingsSchema = z.object({
   variantMode: variantModeSchema,
-  /** Wild cards for a table locked to one game; in dealer's choice the dealer picks them each hand. */
+  /** Wild cards for a table locked to one game or on a rotation; in dealer's choice the dealer picks them each hand. */
   wild: wildSchema.default({ kind: 'none' }),
+  /** A rotation's games carry their own betting, so it does not read this. */
   betting: z.union([bettingStructureSchema, z.literal('variant-default')]),
   blinds: z.object({ small: z.number().int().min(0), big: z.number().int().positive() }),
   ante: z.number().int().min(0),

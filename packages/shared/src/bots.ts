@@ -14,7 +14,7 @@ export type BotFitSettings = Pick<RoomSettings, 'variantMode' | 'betting' | 'wil
 /**
  * Whether sharp plays every hand this table can deal: hold'em only, nothing
  * wild, at no-limit or fixed limit. Dealer's choice never qualifies, because
- * the dealer can call wild cards with any game. Checked when a sharp bot is
+ * the dealer can call wild cards with any game, nor does a rotation. Checked when a sharp bot is
  * seated and whenever the settings change; a table that stops qualifying
  * turns its sharp bots into classic ones of the same style.
  */

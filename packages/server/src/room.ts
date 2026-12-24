@@ -205,7 +205,8 @@ export function buildReport(r: RoomRecord, endedAt: number): NightReport {
   let biggestPot: NightReport['biggestPot'] = null;
   for (const h of r.hands) {
     variantsPlayed[h.variantId] = (variantsPlayed[h.variantId] ?? 0) + 1;
-    if (h.stakes) stakesSeen.add(`${h.stakes.blinds.small}/${h.stakes.blinds.big}/${h.stakes.ante}`);
+    // By the blinds alone: a rotation antes in some games and not others, at one level.
+    if (h.stakes) stakesSeen.add(`${h.stakes.blinds.small}/${h.stakes.blinds.big}`);
     if (!biggestPot || h.potTotal > biggestPot.amount) {
       biggestPot = {
         amount: h.potTotal,

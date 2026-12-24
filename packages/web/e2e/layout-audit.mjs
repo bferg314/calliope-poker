@@ -30,6 +30,7 @@
 // table showed. CHANNEL picks an installed browser instead of EXE. Narrow the run with
 // VARIANTS=holdem,stud7 COUNTS=8 VIEWPORTS=360x640,844x390; VIEWPORTS also takes
 // the presets phones, tablet, desktop and all (VIEWPORTS=phones,1280x800).
+// ROTATION=1 deals each game as the first of a rotation, for the longer strip.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -355,7 +356,14 @@ async function openTable(variant, players, checkLobby) {
     }, [BASE, code, seed]);
     if (!res.startsWith('200')) throw new Error(`SEED: the server would not seed ${code} (${res}). Is it in test mode (CALLIOPE_TEST_MODE=1)?`);
   }
-  await page.locator('select.select').first().selectOption(variant);
+  if (process.env.ROTATION) {
+    // The same game, dealt as the first of a rotation, whose strip says more.
+    await page.getByLabel('Games in turn').check();
+    await page.getByLabel('Game 1', { exact: true }).selectOption(variant);
+    await page.getByLabel('Eight hands each').check();
+  } else {
+    await page.locator('select.select').first().selectOption(variant);
+  }
   // Long enough that the table holds still while the audit resizes it.
   await page.getByLabel('seconds to act').fill('180');
   await page.getByRole('button', { name: 'Save settings' }).click();

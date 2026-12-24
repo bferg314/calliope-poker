@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
-  betInputFromView, gameFits, getVariant, labelInSentence, liveResults, seatBlock, splitSummary, summaryResults, wildTest, type Action, type HandView, type Wild,
+  betInputFromView, chooseInputFromView, gameFits, getVariant, labelInSentence, liveResults, rotationStatus, seatBlock, splitSummary, summaryResults, variantIdsOf, wildTest, type Action, type HandView, type Wild,
 } from '@calliope/engine';
 import { isPractice, MAX_HANDS_LIMIT, SERVER_LIMIT_WARNING_MINUTES, stakesLabel, type RoomView } from '@calliope/shared';
 import { spotFrom } from '../betSizing.js';
@@ -330,7 +330,8 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
   // Between hands the table still shows the game it is set to, so the board
   // keeps its slots (or has none, for stud and draw) and nothing moves.
   const mode = room.settings.variantMode;
-  const tableVariant = variant ?? (mode.kind === 'locked' ? getVariant(mode.variantId) : null);
+  const rotation = rotationStatus(room.table);
+  const tableVariant = variant ?? (mode.kind === 'locked' ? getVariant(mode.variantId) : rotation ? getVariant(rotation.game.variantId) : null);
   // What the bet slip needs beyond the legal range: the bet it raises over and the player's own chips.
   const betSpot = useMemo(() => {
     if (!legal || !hand || !variant || mySeat === null) return null;
@@ -486,11 +487,11 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
     });
   };
 
-  // The game in hand, or the table's; in dealer's choice, every game the dealer may call.
+  // The game in hand, or the table's; in dealer's choice or a rotation, every game it may deal.
   const openGuide = useGameGuide();
-  const guideGames = (mode.kind === 'dealers-choice' ? mode.allowed : [mode.variantId])
+  const guideGames = variantIdsOf(mode)
     .map((id) => ({ id, name: room.variants.find((v) => v.id === id)?.name ?? id }));
-  const howToPlay = (): void => openGuide(guideGames, hand?.variantId || guideGames[0]?.id, hand?.wild ?? room.settings.wild);
+  const howToPlay = (): void => openGuide(guideGames, hand?.variantId || rotation?.game.variantId || guideGames[0]?.id, hand?.wild ?? room.settings.wild);
 
   /** The last settled hand, laid out to be read: the payout that went by too fast. */
   const reviewLastHand = (): void => {
@@ -926,7 +927,7 @@ export function Table({ room, socket }: { room: RoomView; socket: RoomSocket }):
                   )}
                   {hand.chooser === mySeat && (
                     <div className="choose-games">
-                    {(room.settings.variantMode.kind === 'dealers-choice' ? room.settings.variantMode.allowed : []).map((id) => {
+                    {(mode.kind === 'dealers-choice' ? mode.allowed : chooseInputFromView(table, mySeat!)?.allowed ?? []).map((id) => {
                       const v = room.variants.find((x) => x.id === id);
                       const seated = hand.players.filter(Boolean).length;
                       const tooMany = !!v && !gameFits(id, seated);

@@ -1,5 +1,5 @@
 import {
-  DEALERS_CHOICE, DEFAULT_PRACTICE_CHOICE, practiceChoiceSchema, practiceLengthSchema,
+  DEALERS_CHOICE, DEFAULT_PRACTICE_CHOICE, practiceChoiceSchema, practiceLengthSchema, rotationPreset,
   type PracticeChoice, type PracticeLength, type VariantInfo,
 } from '@calliope/shared';
 
@@ -61,7 +61,7 @@ export function sameLength(a: PracticeLength, b: PracticeLength): boolean {
   return practiceLengthWords(a) === practiceLengthWords(b);
 }
 
-/** "10 minutes", "25 hands", or null for a session with no set length. */
+/** "10 minutes", "30 hands", or null for a session with no set length. */
 export function practiceLengthWords(length: PracticeLength): string | null {
   if (length.kind === 'minutes') return `${length.minutes} minutes`;
   if (length.kind === 'hands') return `${length.hands} hands`;
@@ -72,6 +72,8 @@ export function practiceLengthWords(length: PracticeLength): string | null {
 export function soloGameName(game: string, variants: VariantInfo[] | null): string {
   if (game === DEALERS_CHOICE) return "Dealer's choice";
   if (game === 'holdem') return "Hold'em";
+  const rotation = rotationPreset(game);
+  if (rotation) return rotation.name;
   return variants?.find((v) => v.id === game)?.name ?? game;
 }
 

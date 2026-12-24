@@ -182,6 +182,60 @@
   color: var(--ink-3);
 }
 
+/* A rotation: hands left and the game after this one. Beside the rest where
+   there is room, and on a line of its own on a phone, held between hands so
+   the table never moves. */
+.game-strip .game-rotation {
+  font-size: var(--t-small);
+  color: var(--ink-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-strip .rotation-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.game-strip .game-rotation::before,
+.game-strip .rotation-name::after {
+  content: '·';
+  margin-right: var(--s-2);
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.game-strip .rotation-name::after {
+  margin-left: var(--s-2);
+}
+
+.game-strip .strip-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .game-strip.has-rotation {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    /* Set tight: with eight players a small phone has no height to spare. */
+    padding-block: var(--s-0);
+    line-height: 1.2;
+  }
+  .game-strip .strip-line,
+  .game-strip .game-rotation {
+    max-width: 100%;
+  }
+  .game-strip .game-rotation::before {
+    content: none;
+  }
+}
+
 /* ---------- the room: table, own seat, action bar ---------- */
 .table-layout {
   flex: 1 1 auto;
@@ -2160,6 +2214,12 @@ html[data-input='pad'] .cards.selectable .card-pick:enabled:not(.tossed):focus {
 [data-layout='short'] .game-strip {
   padding-top: var(--s-0);
   padding-bottom: var(--s-0);
+}
+
+/* A rotation's longer strip reaches over the own seat's side, so the seat's
+   note hangs under the rule there instead of breaking it. */
+[data-layout='short']:has(.has-rotation) .own-note {
+  transform: none;
 }
 
 [data-layout='short'] .table-top {

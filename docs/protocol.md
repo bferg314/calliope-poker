@@ -79,9 +79,10 @@ on its way before the call returns. The trainer gives 60 seconds a decision,
 solo 30.
 
 An optional `practice: { game, length }` says what to deal. `game` is any
-registered variant id, or `dealers-choice` for a dealer's choice of all of
-them; `length` is one of `{ kind: 'open' }`, `{ kind: 'minutes', minutes: 10 | 20 }`
-or `{ kind: 'hands', hands: 10 | 25 | 50 }` (`PRACTICE_LENGTHS`). Open is
+registered variant id, `dealers-choice` for a dealer's choice of all of
+them, or a named rotation, `horse` or `eight-game`; `length` is one of `{ kind: 'open' }`, `{ kind: 'minutes', minutes: 10 | 20 }`
+or `{ kind: 'hands', hands: 12 | 30 | 48 }` (`PRACTICE_LENGTHS`; the
+earlier 10, 25 and 50 are read as 12, 30 and 48). Open is
 last-player-standing, minutes the `time` end and hands the `hands` end;
 re-buys never run out. Hold'em plays no-limit against sharp; every other game
 plays its usual betting at the default stakes against classic bots
@@ -209,6 +210,16 @@ A Redis record written with a `hands` end does not parse under a build from befo
 ### More players than the game seats
 
 A hand is dealt only when at least one of the table's games seats everyone who would be dealt in (`seatBlock` and `gamesThatFit` in `packages/engine/src/fit.ts`, the one rule for the automatic deal, `deal`, the dealer's picker, the bots' choice and the choice made on a timeout). When none does, the room stays `playing` with no hand and no timer; nothing is counted, the stakes don't move and the last hand is not called. The client works out the same answer from the snapshot and says why ("Five-card Draw seats six; two players need to sit out"). Anything that changes who is dealt in, or the games, starts the deal again. `deal` is refused meanwhile with `too-many-players`. A dealer's choice whose list changes while the dealer is choosing, leaving nothing that fits, is called off as if it had never started.
+
+### Games in turn
+
+`settings.variantMode` may be `{ kind: 'rotation', games: [{ variantId, betting }], every }`: up to 20 games dealt in order and round again, each at its own betting (`settings.betting` is not read). `every` is `'orbit'`, one hand per player dealt in when the game starts, or `8`. HORSE and 8-game (`packages/shared/src/rotations.ts`) are lists like any other; a table is called by the name when its list matches. The table's blinds, limits and wild cards apply throughout, and its ante is charged in the stud games only.
+
+`table.rotation` is where it stands between hands, `{ at, run: { left, of } | null }`, and moves only when a hand settles, so a failed deal or a restart never moves it. Each hand keeps the turn it was dealt from (`hand.rotation`: the list, `at`, `left` counting this hand, `of`, and `skipped`), with its game, betting, wild cards and `stakes`, so a settings change never alters the hand being played. Clients read both through `rotationStatus` (`packages/engine/src/rotation.ts`): the game, the hands left and the game after it.
+
+A game that cannot seat everyone is passed over, at most once round the list, even half way through its hands; the hand log says why, and `hand.rotation.skipped` names it on the next hand. When none fits, the table waits as above. A changed list keeps its place if the game being played is on it, goes on to the next of the old games it has if not, and starts at the top if they share nothing. The same variant at other betting is another game. When the list changes during a game's last hand, what follows is whatever comes after that game on the new list. A new `every` counts from the next game.
+
+A Redis record or a template with a rotation does not parse under a build from before it. Before rolling back, end those tables; a template falls back to hold'em.
 
 ### Levels
 
