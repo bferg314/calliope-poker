@@ -14,7 +14,8 @@ export const nameSchema = z.string().trim().min(1).max(24);
 export const phraseSchema = z
   .array(z.string().trim().toLowerCase())
   .length(5, 'A phrase has exactly five words')
-  .refine((words) => words.every((w) => /^[a-z]{3,20}$/.test(w)), 'Each word needs at least three letters')
+  // A hyphen may sit inside a word: the list tickets are drawn from has "yo-yo".
+  .refine((words) => words.every((w) => /^[a-z](?:[a-z-]{1,18})[a-z]$/.test(w)), 'Each word needs 3 to 20 letters, with hyphens only inside it')
   .refine((words) => new Set(words).size === 5, 'Use five different words');
 
 export const chipDenominationSchema = z.object({
