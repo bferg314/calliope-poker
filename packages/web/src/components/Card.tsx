@@ -1,7 +1,8 @@
 import { isJoker, rankOf, suitOf, type Card as CardCode, type Suit } from '@calliope/engine';
 import { useActiveDeck, type DeckArt } from '../decks.js';
-import type { Picture } from '../openDeck.js';
+import { tileInks, type Picture } from '../openDeck.js';
 import { useRendition } from '../renditions.js';
+import { CARD_STOCK } from '../themes.js';
 
 const RANK_TEXT: Record<number, string> = {
   2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A',
@@ -82,7 +83,7 @@ export function Card({ card, width = 64, className = '', delay = 0, title, deck,
   const label = title ?? (wild ? `${name}, wild` : name);
   const cls = wild ? `${className} wild` : className;
   if (card !== null && (mode === 'tile' || !pictureLegible(art, width))) {
-    return <CardTile card={card} width={width} className={cls} delay={delay} label={label} />;
+    return <CardTile card={card} art={art} width={width} className={cls} delay={delay} label={label} />;
   }
   const picture = art && (card === null ? art.back : art.faces.get(card));
   if (!art || !picture) return <FallbackCard card={card} width={width} className={cls} delay={delay} label={label} />;
@@ -149,11 +150,14 @@ function NarrowTen({ fontSize }: { fontSize: number }): JSX.Element {
  * A card too small for its picture to be read: card stock with the rank and
  * suit set large in Calliope's own type. Not drawn over the deck's art, but in
  * place of it, the way a scorer writes "K♥" rather than sketching the card.
+ * Under a four-colour deck the tile takes the deck's suit colours, so a diamond
+ * is the same colour in a seat as in the player's own hand.
  */
-function CardTile({ card, width, className, delay, label }: { card: CardCode; width: number; className: string; delay: number; label: string }): JSX.Element {
+function CardTile({ card, art, width, className, delay, label }: { card: CardCode; art: DeckArt | null; width: number; className: string; delay: number; label: string }): JSX.Element {
   if (isJoker(card)) return <JokerTile width={width} className={className} delay={delay} label={label} />;
   const suit = suitOf(card);
   const red = suit === 'h' || suit === 'd';
+  const ink = tileInks(art?.meta.suitColors, CARD_STOCK)?.[suit];
   const rank = RANK_TEXT[rankOf(card)] ?? '?';
   // The rank fills the tile's width; never under 12px, which is the point of a tile.
   const fontSize = Math.max(12, Math.round(width * 0.62));
@@ -161,7 +165,7 @@ function CardTile({ card, width, className, delay, label }: { card: CardCode; wi
   return (
     <span
       className={`card card-tile ${red ? 'red' : ''} ${className}`}
-      style={{ width, height, animationDelay: `${delay}ms` }}
+      style={{ width, height, color: ink, animationDelay: `${delay}ms` }}
       role="img"
       aria-label={label}
     >

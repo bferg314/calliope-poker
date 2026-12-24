@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cardCodeFor, checkOpenDeck, isImageRef, isSvg, pngSize, resolveImagePath } from '../src/openDeck.js';
+import starters from 'virtual:starter-decks';
+import { pictureLegible } from '../src/components/Card.js';
+import { cardCodeFor, checkOpenDeck, isImageRef, isSvg, pngSize, resolveImagePath, tileInks, type StarterDeck } from '../src/openDeck.js';
+import { CARD_STOCK } from '../src/themes.js';
 
 // Two exports of the same deck: trimmed with transparent corners, and with a 2mm print bleed.
 const fixture = (deck: string, file: string): URL => new URL(`fixtures/${deck}/${file}`, import.meta.url);
@@ -149,5 +152,54 @@ describe('vector cards', () => {
     expect(isImageRef('data:image/svg+xml;base64,AAAA', 'svg')).toBe(true);
     expect(isImageRef('data:image/svg+xml,%3Csvg%3E', 'svg')).toBe(true);
     expect(isImageRef('data:image/png;base64,AAAA', 'svg')).toBe(false);
+  });
+});
+
+describe('suit colours', () => {
+  const four = { s: '#1b1a17', h: '#a8231c', d: '#1f5aa6', c: '#2e7a3a' };
+
+  it('keeps the colours a deck gives its suits, by suit', () => {
+    const deck = { ...classic(), suits: [{ id: 'clubs', color: '#2e7a3a' }, { id: 'hearts', color: ' #a8231c ' }, { id: 'stars', color: '#1f5aa6' }, { id: 'spades' }] };
+    const check = checkOpenDeck(deck);
+    expect(check.ok && check.meta.suitColors).toEqual({ c: '#2e7a3a', h: '#a8231c' });
+  });
+
+  it('gives tiles four different, readable colours', () => {
+    expect(tileInks(four, CARD_STOCK)).toEqual(four);
+  });
+
+  it('leaves tiles alone otherwise', () => {
+    const { c: _c, ...three } = four;
+    expect(tileInks(undefined, CARD_STOCK), 'a deck imported before colours were kept').toBeNull();
+    expect(tileInks(three, CARD_STOCK), 'one missing').toBeNull();
+    expect(tileInks({ ...four, d: '#A8231C' }, CARD_STOCK), 'one repeated, in capitals').toBeNull();
+    expect(tileInks({ ...four, d: 'blue' }, CARD_STOCK), 'not a hex colour').toBeNull();
+    expect(tileInks({ ...four, d: '#1f5aa6;x' }, CARD_STOCK), 'not only a colour').toBeNull();
+    // 4.2:1 on card stock: fine as a mark, too faint for a rank.
+    expect(tileInks({ ...four, d: '#777777' }, CARD_STOCK), 'one too faint').toBeNull();
+  });
+});
+
+describe('starter decks', () => {
+  const named = (name: string): StarterDeck => starters.find((d) => d.meta.name === name)!;
+
+  it('come with Classic first, so it is the default, and Polyhymnia last', () => {
+    expect(starters.map((d) => d.meta.name)).toEqual(['Classic Deck Large', 'Classic Deck 54', 'Polyhymnia']);
+  });
+
+  it('keep both Classic decks on Calliope\'s own tile inks, and give Polyhymnia its four', () => {
+    expect(tileInks(named('Classic Deck Large').meta.suitColors, CARD_STOCK)).toBeNull();
+    expect(tileInks(named('Classic Deck 54').meta.suitColors, CARD_STOCK)).toBeNull();
+    expect(tileInks(named('Polyhymnia').meta.suitColors, CARD_STOCK)).toEqual({ s: '#1b1a17', h: '#a8231c', d: '#1f5aa6', c: '#2e7a3a' });
+  });
+
+  it('draw Polyhymnia from its pictures at 48px, jokers and all', () => {
+    const { meta, back, faces } = named('Polyhymnia');
+    expect(Object.keys(faces)).toHaveLength(54);
+    expect([back, ...Object.values(faces)].every((p) => p.vector)).toBe(true);
+    // The red joker is the first one dealt.
+    expect(faces['*1']!.src).toBe('decks/polyhymnia/cards/joker-1.svg');
+    expect(faces['*2']!.src).toBe('decks/polyhymnia/cards/joker-2.svg');
+    expect(pictureLegible({ meta, back, faces: new Map(Object.entries(faces)) }, 48)).toBe(true);
   });
 });

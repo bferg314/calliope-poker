@@ -1,9 +1,11 @@
 // Decks end to end: the starter deck draws the table sharp at every size, a deck imports from the single-file .cards.json and from the .zip, a
 // deck that is not french-52 is refused, and removing an imported copy of the starter
-// brings the starter back.
+// brings the starter back. Classic is the default; Polyhymnia, picked, draws the board, colours
+// the index tiles in its four suit colours, and is still chosen after a reload.
 // Needs the server running with WEB_DIST pointing at packages/web/dist (see README).
 //   BASE=http://localhost:3000 OUT=./shots EMBEDDED=deck.cards.json ZIP=deck.cards.zip BAD=other.cards.json node e2e/decks.mjs
 // EMBEDDED must have deckId test-embedded-1 (PNG or SVG pictures, as data: URIs); ZIP may be the starter's own export.
+// TWO_COLOUR=1 says EMBEDDED is a two-colour deck, whose tiles must stay as they are.
 // CHANNEL picks an installed browser (chrome, msedge); EXE gives a browser path outright.
 // DPR sets the device pixel ratio (default 2); DPR=1 shows what a standard desktop screen gets.
 import { chromium } from 'playwright';
@@ -84,13 +86,64 @@ assert.equal(table.vectors, table.total, 'the starter deck draws from its SVGs')
 await page.screenshot({ path: out('decks-01-table-phone.png') });
 log('phone table: drawn from the starter deck');
 
-// Call along until the flop: board cards are the smallest face-up cards on a phone.
-const deadline = Date.now() + 45000;
-while (Date.now() < deadline && (await page.locator('.board .card-art').count()) < 3) {
-  const call = page.locator('.action-bar .btn-ink:not([disabled])');
-  if (await call.count()) await call.click();
-  await page.waitForTimeout(400);
+/**
+ * Call along until a board of three or more is out and it is our turn, so the table holds still.
+ * Buys back in when out of chips. Running out of time is a failure.
+ */
+async function playToFlop(label) {
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    const rebuy = page.getByRole('button', { name: /^Re-buy [\d,]+ chips$/ });
+    if (await rebuy.count()) {
+      await rebuy.first().click().catch(() => {});
+      await page.locator('dialog.modal[open]').getByRole('button', { name: 'Re-buy', exact: true }).click({ timeout: 3000 }).catch(() => {});
+    }
+    const call = page.locator('.action-bar .btn-ink:not([disabled])');
+    if (await call.count()) {
+      if ((await page.locator('.board .card-art').count()) >= 3) return;
+      await call.first().click().catch(() => {});
+    }
+    await page.waitForTimeout(300);
+  }
+  assert.fail(`${label}: no flop on our turn within 90 seconds`);
 }
+
+/** The board shows at least three pictures from this deck, each one loaded and decoded. */
+async function assertBoardFrom(deckId, label) {
+  await page.waitForFunction(() => document.querySelectorAll('.board .card-art img').length >= 3, undefined, { timeout: 10_000 });
+  const board = await page.$$eval('.board .card-art', (els) => Promise.all(els.map(async (el) => {
+    const img = el.querySelector('img');
+    const decoded = await img.decode().then(() => img.naturalWidth > 0, () => false);
+    return { deck: el.dataset.deck, src: img.currentSrc, decoded };
+  })));
+  assert.ok(board.length >= 3, `${label}: three board pictures (${board.length})`);
+  assert.ok(board.every((c) => c.deck === deckId && c.decoded), `${label}: every board picture decoded, from the chosen deck (${JSON.stringify(board)})`);
+  log(`${label}: ${board.length} board pictures decoded`);
+}
+
+/** The computed colour of the index tiles in the rules' hand chart, which shows every suit. */
+async function tileColours() {
+  await page.locator('.game-strip .game-help').click();
+  await page.waitForSelector('.game-guide-ranks .card-tile');
+  const seen = await page.$$eval('.game-guide-ranks .card-tile', (els) => {
+    const out = {};
+    for (const el of els) {
+      const suit = /of (\w+)/.exec(el.getAttribute('aria-label'))?.[1] ?? 'joker';
+      const inks = [getComputedStyle(el).color, getComputedStyle(el.querySelector('.pip')).fill];
+      out[suit] = [...new Set([...(out[suit] ?? []), ...inks])];
+    }
+    return out;
+  });
+  await page.locator('dialog.modal[open]').getByRole('button', { name: 'Done' }).click();
+  return seen;
+}
+const INK = ['rgb(27, 26, 23)'];
+const RED = ['rgb(179, 38, 30)'];
+const TWO_INKS = { spades: INK, clubs: INK, hearts: RED, diamonds: RED };
+
+// Board cards are the smallest face-up cards on a phone.
+await playToFlop('phone flop');
+await assertBoardFrom(STARTER, 'phone flop');
 await page.waitForTimeout(800);
 await assertCrisp('phone flop');
 await page.screenshot({ path: out('decks-01b-flop-phone.png') });
@@ -100,6 +153,44 @@ await page.waitForTimeout(800);
 await assertCrisp('wide table');
 await page.screenshot({ path: out('decks-02-table-wide.png') });
 await page.setViewportSize({ width: 400, height: 780 });
+
+assert.deepEqual(await tileColours(), TWO_INKS, 'tiles keep their two inks under Classic');
+
+// Polyhymnia, picked: its board, its four suit colours on the tiles, and all of it again after a reload.
+const POLYHYMNIA = JSON.parse(readFileSync(new URL('../public/decks/polyhymnia/deck.json', import.meta.url), 'utf8')).deckId;
+const pick = async (name) => {
+  await page.goto(BASE + '/me');
+  await page.getByRole('radiogroup', { name: 'Deck' }).getByRole('radio', { name }).click();
+  await page.waitForFunction((n) => document.querySelector('.deck-swatch.on .name')?.textContent === n, name);
+};
+await page.goto(BASE + '/me');
+await page.waitForSelector('.deck-grid .deck-swatch.on');
+assert.equal(await page.locator('.deck-swatch.on .name').textContent(), await page.locator('.deck-swatch').first().locator('.name').textContent(), 'a new player has the first deck');
+assert.equal(await page.locator('.deck-swatch').last().locator('.name').textContent(), 'Polyhymnia', 'Polyhymnia is listed last');
+await pick('Polyhymnia');
+await page.goto(room);
+await playToFlop('Polyhymnia flop');
+await assertBoardFrom(POLYHYMNIA, 'Polyhymnia flop');
+await page.waitForTimeout(800);
+await page.screenshot({ path: out('decks-06-polyhymnia-flop.png') });
+await page.reload();
+await assertBoardFrom(POLYHYMNIA, 'Polyhymnia flop after a reload');
+assert.equal(await own.getAttribute('data-deck'), POLYHYMNIA, 'own cards from Polyhymnia after a reload');
+await assertCrisp('Polyhymnia');
+assert.deepEqual(
+  await tileColours(),
+  { spades: INK, hearts: ['rgb(168, 35, 28)'], diamonds: ['rgb(31, 90, 166)'], clubs: ['rgb(46, 122, 58)'] },
+  "tiles take Polyhymnia's suit colours",
+);
+await page.goto(BASE + '/me');
+await page.waitForSelector('.deck-grid .deck-swatch.on');
+await page.locator('.deck-grid').scrollIntoViewIfNeeded();
+await page.screenshot({ path: out('decks-07-picker-polyhymnia.png') });
+// Back to the default, which is where a player who never chose stands.
+await pick(await page.locator('.deck-swatch').first().locator('.name').textContent());
+await page.goto(room);
+await page.waitForSelector(`.own-seat .card-art[data-deck="${STARTER}"]`);
+assert.deepEqual(await tileColours(), TWO_INKS, 'tiles go back to two inks with Classic');
 
 // The picker, and imports.
 await page.goto(BASE + '/me');
@@ -117,7 +208,7 @@ if (process.env.BAD) {
 if (process.env.EMBEDDED) {
   await input.setInputFiles(process.env.EMBEDDED);
   await page.waitForSelector('[role=status]');
-  log('embedded:', await page.locator('[role=status]').textContent());
+  log('embedded:', await page.locator('[role=status]').first().textContent());
   assert.equal(await page.locator('.deck-swatch').count(), STARTERS + 1, 'imported deck listed after the starters');
   assert.equal(await page.locator('.deck-swatch.on .name').textContent(), await page.locator('.deck-swatch').nth(STARTERS).locator('.name').textContent(), 'imported deck becomes active');
   await page.screenshot({ path: out('decks-04-imported.png') });
@@ -125,6 +216,7 @@ if (process.env.EMBEDDED) {
   await page.waitForSelector('.own-seat .card-art img');
   assert.equal(await page.locator('.own-seat .card-art').first().getAttribute('data-deck'), 'test-embedded-1', 'table draws the imported deck');
   log('table draws the imported deck');
+  if (process.env.TWO_COLOUR) assert.deepEqual(await tileColours(), TWO_INKS, 'an imported two-colour deck leaves the tiles alone');
   // It survives a reload.
   await page.reload();
   await page.waitForSelector('.own-seat .card-art[data-deck="test-embedded-1"]', { timeout: 5000 });
@@ -137,7 +229,7 @@ if (process.env.ZIP) {
   const before = await page.locator('.deck-swatch').count();
   await input.setInputFiles(process.env.ZIP);
   await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent?.includes('Classic'));
-  log('zip:', await page.locator('[role=status]').textContent());
+  log('zip:', await page.locator('[role=status]').first().textContent());
   assert.equal(await page.locator('.deck-swatch').count(), before, 'an imported copy of the starter stands in for it');
   await page.screenshot({ path: out('decks-05-zip.png') });
   // Remove the copy: the starter comes back and is chosen again.

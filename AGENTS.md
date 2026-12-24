@@ -95,7 +95,8 @@ Windows; it falls in an excluded range.
   takes sizes and the presets `phones`, `tablet`, `desktop` and `all`, mixed
   (`VIEWPORTS=phones,1280x800`). A change to the bet slip on a phone is
   `VARIANTS=holdem,omaha COUNTS=6,8 VIEWPORTS=phones`, a few minutes. `ROTATION=1`
-  deals each game as part of a rotation, whose strip is a line taller on phones. Run the
+  deals each game as part of a rotation, whose strip is a line taller on phones, and
+  `DECK=polyhymnia` plays with that starter deck instead of the default. Run the
   full matrix once, before a PR, in parallel parts with
   `npm run e2e:layout-shards --workspace @calliope/web` (`e2e/layout-shards.mjs`;
   `SHARDS`, default one fewer than the cores), which merges the parts' findings
@@ -159,7 +160,9 @@ other scripts, copy to a `*.tmp.mjs`, swap `channel:` for
   already held. Double-ace flushes count, and five of a kind beats a straight
   flush.
 - Jokers are dealt **only when jokers are wild**.
-- The starter decks include **Classic Deck 54** (two jokers). Shipped decks must
+- The starter decks are the **Classic Deck** (always the default), **Classic Deck 54**
+  (two jokers) and **Polyhymnia** (four suit colours, two jokers; exported from
+  `polyhymnia-cards`, so never edit its files here). Shipped decks must
   stay small (the 11 MB alternative was rejected for a 2 MB one).
 
 ### Client and design

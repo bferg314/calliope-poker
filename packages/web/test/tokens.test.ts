@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { CARD_STOCK } from '../src/themes.js';
 
 // The design system's rules, checked rather than hoped for. See docs/design.md §2 and §8.
 
@@ -51,6 +52,10 @@ describe('themes', () => {
     it(`${id} defines every colour token`, () => {
       const missing = ['color-scheme', ...colourTokens].filter((k) => !t.has(k));
       expect(missing).toEqual([]);
+    });
+
+    it(`${id} prints cards on the stock deck inks are checked against`, () => {
+      expect(t.get('--card-face')).toBe(CARD_STOCK);
     });
 
     it(`${id} reads well`, () => {

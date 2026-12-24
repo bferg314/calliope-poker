@@ -3,7 +3,7 @@
 // Each part writes its screenshots and log to OUT/shard-N; the merged failures
 // go to OUT/layout-audit.json, and what each table showed to OUT/deals.json.
 // Exits 1 if any part found a problem or did not finish. VARIANTS, COUNTS,
-// VIEWPORTS, BASE, EXE and CHANNEL pass through. SEED (default "calliope") deals
+// VIEWPORTS, DECK, BASE, EXE and CHANNEL pass through. SEED (default "calliope") deals
 // every table from a seed; SAME_AS=an earlier deals.json checks the run against it.
 //
 // Use a throwaway server in test mode (CALLIOPE_TEST_MODE=1, HOST=127.0.0.1;

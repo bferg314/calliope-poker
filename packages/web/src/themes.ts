@@ -10,6 +10,9 @@ export const THEMES = [
 
 export type ThemeId = (typeof THEMES)[number]['id'];
 
+/** Card stock, `--card-face` in tokens.css: the same in every theme, so a deck's inks are judged against it once. */
+export const CARD_STOCK = '#fbf8f1';
+
 const KEY = 'calliope.theme';
 const DEFAULT: ThemeId = 'felt';
 

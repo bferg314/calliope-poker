@@ -70,6 +70,8 @@ export interface DeckMeta {
   source?: string;
   contentHash?: string;
   geometry: DeckGeometry;
+  /** The colour the deck gives each suit, as written; `tileInks` says whether tiles may use them. */
+  suitColors?: Partial<Record<Suit, string>>;
 }
 
 /** A card's pictures as the file references them: a PNG, an SVG, or both. */
@@ -119,6 +121,36 @@ export function cardCodeFor(suit: string, rank: string): Card | null {
   const s = SUIT_CODE[suit];
   const r = RANK_CODE[rank];
   return s && r ? `${r}${s}` : null;
+}
+
+/** WCAG relative luminance of a six-digit hex colour. */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+/** Text contrast on a tile: WCAG AA. */
+const TILE_CONTRAST = 4.5;
+
+/**
+ * The suit colours index tiles take from a deck, or null to keep Calliope's own
+ * two inks. Only a deck with a colour of its own for all four suits, each one
+ * readable on the tile's paper, changes them: a two-colour deck's red and black
+ * are near enough to Calliope's that a tile has nothing to gain.
+ */
+export function tileInks(colors: DeckMeta['suitColors'], paper: string): Record<Suit, string> | null {
+  if (!colors) return null;
+  const { s, h, d, c } = colors;
+  if (!s || !h || !d || !c) return null;
+  const inks = { s, h, d, c };
+  const all = Object.values(inks).map((ink) => ink.toLowerCase());
+  if (!all.every((ink) => /^#[0-9a-f]{6}$/.test(ink)) || new Set(all).size !== 4) return null;
+  const stock = luminance(paper);
+  const readable = all.every((ink) => {
+    const [hi, lo] = [luminance(ink), stock].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05) >= TILE_CONTRAST;
+  });
+  return readable ? inks : null;
 }
 
 function isObject(x: unknown): x is Record<string, unknown> {
@@ -220,6 +252,13 @@ export function checkOpenDeck(raw: unknown): DeckCheck {
     .map((r) => (isObject(r) && positive(r.indexHeightMm) ? r.indexHeightMm : null))
     .filter((h): h is number => h !== null);
 
+  const suitColors: Partial<Record<Suit, string>> = {};
+  for (const s of Array.isArray(raw.suits) ? raw.suits : []) {
+    const code = isObject(s) && typeof s.id === 'string' ? SUIT_CODE[s.id] : undefined;
+    const color = isObject(s) ? optionalString(s.color) : undefined;
+    if (code && color) suitColors[code] = color;
+  }
+
   const name = optionalString(raw.name) ?? 'Untitled deck';
   const contentHash = optionalString(raw.contentHash);
   const meta: DeckMeta = {
@@ -237,6 +276,7 @@ export function checkOpenDeck(raw: unknown): DeckCheck {
       ...(positive(card.imageWidth) ? { pixelWidth: card.imageWidth } : {}),
       ...(indexHeights.length ? { index: Math.min(...indexHeights) / card.heightMm } : {}),
     },
+    suitColors,
   };
   return { ok: true, deck: raw as unknown as OpenDeck, meta, faces, back };
 }
