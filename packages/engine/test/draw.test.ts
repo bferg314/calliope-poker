@@ -15,6 +15,45 @@ function passRound(t: ReturnType<typeof tableWith>, guardLimit = 40): void {
   }
 }
 
+describe('a player leaving on their turn to draw or discard', () => {
+  /** Four players dealt in with Cid all in, stopped with Bob to throw and Cid next. */
+  function cidAllIn(table: typeof drawTable | typeof pineappleTable) {
+    const t = tableWith(['Ann', 'Bob', 'Cid', 'Dee'], 1000, table);
+    t.apply({ type: 'stand', seat: 2 });
+    t.apply({ type: 'sit', seat: 2, player: { id: 'p2', name: 'Cid', kind: 'human' }, stack: 10 });
+    t.apply({ type: 'start-hand', deck: riggedDeck(['4c']) });
+    passRound(t);
+    if (table === pineappleTable) passRound(t); // Pineapple throws after the flop betting
+    expect(t.state.hand!.stage).toBe('discarding');
+    expect(t.state.hand!.players[2]!.allIn).toBe(true);
+    expect(t.actor()).toBe(1);
+    return t;
+  }
+
+  it('leaves an all-in player their draw in five-card draw', () => {
+    const t = cidAllIn(drawTable);
+    t.apply({ type: 'stand', seat: 1 });
+    expect(t.actor()).toBe(2);
+    expect(t.effects.at(-1)).toMatchObject({ type: 'await-discard', seat: 2 });
+    t.apply({ type: 'discard', seat: 2, cards: t.state.hand!.players[2]!.holeDown.slice(0, 2) });
+    expect(t.state.hand!.players[2]!.drew).toBe(2);
+    expect(t.actor()).toBe(3);
+  });
+
+  it('leaves an all-in player their discard in Pineapple', () => {
+    const t = cidAllIn(pineappleTable);
+    t.apply({ type: 'stand', seat: 1 });
+    expect(t.actor()).toBe(2);
+    const throwOne = (seat: number) => t.apply({ type: 'discard', seat, cards: [t.state.hand!.players[seat]!.holeDown[0]!] });
+    throwOne(2);
+    throwOne(3);
+    throwOne(0);
+    expect(t.state.hand!.stage).toBe('betting');
+    expect(t.state.hand!.board).toHaveLength(4);
+    expect(t.state.hand!.players[2]!.holeDown).toHaveLength(2);
+  });
+});
+
 describe('pineapple', () => {
   it('deals three down and stops for the discard after the flop', () => {
     const t = tableWith(['Ann', 'Bob', 'Cid'], 1000, pineappleTable);
