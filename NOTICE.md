@@ -90,6 +90,14 @@ live under `packages/web/public/decks/`, each with its licence in its own
 |---|---|---|---|
 | Classic Deck | Bryan Ferguson | CC0-1.0 | https://card-atelier.tinyibex.com/ |
 | Classic Deck 54 | Bryan Ferguson | CC0-1.0 | https://card-atelier.tinyibex.com/ |
+| Polyhymnia | Bryan Ferguson | MIT | https://github.com/bferg314/polyhymnia-cards |
+
+The Polyhymnia deck carries its own `LICENSE` and `NOTICE.md` in its folder. Its
+ranks are outlines of Instrument Sans (see Fonts above); no font file is in it.
+Its twelve court portraits were made with OpenAI image generation through Codex,
+from Claude's prompts in Polyhymnia's art guide, in the manner of Ivan Bilibin.
+No Bilibin plate was given or copied. No copyright is claimed in the portraits;
+to the extent any rights exist, they are offered under the MIT License.
 
 The fallback card shown before a deck loads, and the chips, are original SVG
 drawn for this project (`packages/web/src/components/Card.tsx` and `Chip.tsx`).

@@ -179,8 +179,12 @@ describe('the clock at a practice table', () => {
 
   it('stops while the owner is out of chips, and starts on the re-buy', async () => {
     const { m, rt } = await timed();
+    // At the table: an absent player who times out twice is sat out, and a re-buy does not undo that.
+    m.connect(rt, ann);
     until(rt, (r) => r.table.hand === null && r.hands.length >= 1);
-    // Out of chips between hands.
+    // Out of chips between hands, and nothing else keeps Ann from playing.
+    expect(rt.record.table.seats[0]).toMatchObject({ playerId: 'ann', sittingOut: false });
+    expect(rt.record.clock.held).toBe(false);
     rt.record.table.seats[0]!.stack = 0;
     (m as unknown as { afterChange(x: RoomRuntime): void }).afterChange(rt);
     expect(rt.record.clock.held).toBe(true);
@@ -192,6 +196,7 @@ describe('the clock at a practice table', () => {
     expect(rt.record.clock.held).toBe(false);
     vi.advanceTimersByTime(2000);
     expect(rt.record.table.hand).not.toBeNull();
+    expect(elapsedPlayingMs(rt.record, Date.now())).toBe(stopped + 2000);
   });
 
   it('leaves a pause the host asked for alone', async () => {

@@ -30,7 +30,8 @@
 // table showed. CHANNEL picks an installed browser instead of EXE. Narrow the run with
 // VARIANTS=holdem,stud7 COUNTS=8 VIEWPORTS=360x640,844x390; VIEWPORTS also takes
 // the presets phones, tablet, desktop and all (VIEWPORTS=phones,1280x800).
-// ROTATION=1 deals each game as the first of a rotation, for the longer strip.
+// DECK=polyhymnia plays with that starter deck (a folder under public/decks)
+// instead of the default. ROTATION=1 deals each game as the first of a rotation, for the longer strip.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,6 +95,11 @@ const browser = await chromium.launch({
   headless: true,
 });
 const ctx = await browser.newContext({ viewport: { width: 400, height: 780 }, deviceScaleFactor: 1 });
+// DECK: chosen as a player's saved choice is, before the first page loads.
+const DECK_ID = process.env.DECK
+  ? JSON.parse(fs.readFileSync(new URL(`../public/decks/${process.env.DECK}/deck.json`, import.meta.url), 'utf8')).deckId
+  : null;
+if (DECK_ID) await ctx.addInitScript((id) => localStorage.setItem('calliope.deck', id), DECK_ID);
 const page = await ctx.newPage();
 // The last table state the server sent, so a stuck wait can say whether the
 // server went quiet or the page stopped showing what it was sent.
@@ -542,6 +548,10 @@ for (const { variant, players, index } of JOBS) {
         hand: /hand (\d+)/.exec(document.body.textContent ?? '')?.[1] ?? '?',
       };
     })) });
+    if (DECK_ID) {
+      const drawn = await page.$$eval('.own-seat .card-art', (els) => els.map((el) => el.dataset.deck));
+      if (!drawn.length || drawn.some((id) => id !== DECK_ID)) fail(where, `own cards not drawn from the ${process.env.DECK} deck`);
+    }
     for (const vp of VIEWPORTS) {
       await page.setViewportSize(vp);
       await page.waitForTimeout(250);
