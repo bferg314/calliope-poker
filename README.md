@@ -4,6 +4,7 @@ Self-hosted poker for a table of friends. Room codes and join links, dealer's ch
 
 No accounts. Everyone gets a name and a five-word ticket that brings their record back next time, on any device, which they can copy or save to their phone as an image.
 
+Play it at **<https://calliope.tinyibex.com>**.
 
 ![A hand of Texas Hold'em on a desktop browser](docs/screenshots/table-desktop.png)
 
@@ -41,6 +42,11 @@ hand.
 
 <p align="center"><em>Every session ends with a printed report: who won, what everybody put in and
 took out in chips and in cash, the biggest pot and the luckiest draw.</em></p>
+
+The cards can change too. Under Look on the Profile page, pick Classic Deck Large
+(the default), Classic Deck 54 or Polyhymnia, or import a deck in the
+[Open Playing Cards](https://github.com/bferg314/card-atelier/blob/main/docs/open-playing-cards.md)
+format (`.zip` or `.cards.json`). The choice is saved on that device.
 
 ## What this is, and is not
 
@@ -230,9 +236,6 @@ npm run e2e:controller --workspace @calliope/web        # a whole session on a (
 The walkthroughs open tables, so against a host-only server pass the same
 `HOST_KEY` in the environment and they will unlock themselves first.
 
-```
-```
-
 The server reads `DATABASE_URL`, `REDIS_URL`, `PORT`, `HOST_KEY`, `PUBLIC_URL` and `BOT_WORKERS` from the environment; `.env.example` documents each one. `BOT_WORKERS` is the number of worker threads for the sharp bot (1 to 8; unset gives two on four cores or more, one below that; 0 runs it on the main thread). In production it also serves `packages/web/dist`.
 
 ## How it is put together
@@ -240,9 +243,10 @@ The server reads `DATABASE_URL`, `REDIS_URL`, `PORT`, `HOST_KEY`, `PUBLIC_URL` a
 ```
 packages/engine   pure, deterministic poker engine: cards, evaluator, betting, pots, variants, table reducer
 packages/shared   zod schemas for settings and the websocket protocol; view types
-packages/bots     rule-based bots (tight, loose, aggressive, calling station)
+packages/bots     rule-based bots (tight, loose, aggressive, calling station), the sharp hold'em bot and the trainer's coach
 packages/server   Fastify + websockets, identity, rooms, Redis snapshots, Postgres history
 packages/web      Vite + React client, hand-drawn SVG cards and chips, seven themes
+docs/bots.md      how the bots work
 docs/design.md    the visual system the client is built against
 docs/variants.md  how to add a poker variant
 docs/protocol.md  HTTP and websocket reference
