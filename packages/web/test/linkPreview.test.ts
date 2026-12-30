@@ -27,8 +27,12 @@ describe('the link preview', () => {
     expect(file.length).toBeLessThan(300 * 1024);
   });
 
+  it('never names one address as the page, so a shared table still opens the table', () => {
+    expect(tag('og:url')).toBeUndefined();
+    expect(html).not.toMatch(/rel="canonical"/);
+  });
+
   it('says the same in every tag', () => {
-    expect(tag('og:url')).toBe(SITE);
     expect(tag('og:title')).toBe(/<title>([^<]*)</.exec(html)?.[1]);
     expect(tag('og:description')).toBe(tag('description'));
     expect(tag('twitter:card')).toBe('summary_large_image');
