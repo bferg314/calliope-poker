@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- The link preview picture, 1200x630: Calliope and the rook over the site's name. link-preview.mjs draws it into
+     public/; this page is never published. Some apps crop to the centre square (x 285 to 915), so the words and
+     Calliope's face stay inside it. Colours and type are the felt theme's (src/styles/tokens.css). -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Calliope Poker link preview</title>
+    <style>
+      @font-face {
+        font-family: Fraunces;
+        src: url(../../../node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2) format('woff2');
+        font-weight: 100 900;
+      }
+      @font-face {
+        font-family: 'Instrument Sans';
+        src: url(../../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2) format('woff2');
+        font-weight: 400 700;
+      }
+      * { margin: 0; box-sizing: border-box; }
+      body { width: 1200px; height: 630px; overflow: hidden; background: #13241d; text-align: center; }
+      .art { height: 409px; overflow: hidden; border-bottom: 6px solid #8b5a34; }
+      .art img { display: block; width: 1200px; margin-top: -92px; }
+      h1 { margin-top: 24px; font: 600 88px/1 Fraunces; font-variation-settings: 'opsz' 48, 'WONK' 1; letter-spacing: -0.01em; color: #e2bd62; }
+      p { margin-top: 20px; font: 500 46px/1 'Instrument Sans'; color: #f4efe3; }
+    </style>
+  </head>
+  <body>
+    <div class="art"><img src="../public/art/landing-rook-1056.webp" alt="" /></div>
+    <h1>Calliope Poker</h1>
+    <p>Poker for a table of friends.</p>
+  </body>
+</html>
