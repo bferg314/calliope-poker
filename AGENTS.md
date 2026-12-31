@@ -177,6 +177,10 @@ other scripts, copy to a `*.tmp.mjs`, swap `channel:` for
   no overlapping seats, readable cards at every table size and viewport.
 - Icons come from the in-house inline SVG set in `components/Icon.tsx`; don't
   add an icon library.
+- The link preview (`public/link-preview.jpg`, its tags in `index.html`) is one
+  picture for every address, so a table's link says nothing about the table.
+  `node packages/web/scripts/link-preview.mjs` draws it from the page beside it;
+  a changed picture needs a new name, since apps cache it by address.
 - Deck import follows the Open Playing Cards spec
   (github.com/bferg314/card-atelier, `docs/open-playing-cards.md`), including
   rank/suit badges when cards draw below about 60px.
